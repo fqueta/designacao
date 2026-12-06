@@ -19,6 +19,69 @@ class Display extends Model
         'config' => 'array',
     ];
 
+    /**
+     * Modelo padrão (1ª semeadura): displays-base da congregação.
+     * Fonte única — usada pelo botão "Início rápido" e pela seeder
+     * DisplaysModeloSeeder.
+     */
+    const MODELO_PADRAO = [
+        [
+            'nome' => 'Teixeiras',
+            'local' => 'Pq. da Lajinha',
+            'turnos' => ['09 às 11h', '11 às 13h', '13 às 15h'],
+            'rodape' => 'Alterações enviar até o dia 20.',
+        ],
+        [
+            'nome' => 'Cascatinha',
+            'local' => 'FRANK TELHAS',
+            'turnos' => ['08:30 às 10:30h', '10:30 às 12:30h', '13 às 15h'],
+            'rodape' => 'Alterações enviar até o dia 20.',
+        ],
+    ];
+
+    /**
+     * Aplica o modelo padrão de forma idempotente (não duplica nome+local).
+     *
+     * @return array{criados:int,existentes:int}
+     */
+    public static function aplicarModeloPadrao(): array
+    {
+        $ret = ['criados' => 0, 'existentes' => 0];
+
+        foreach (self::MODELO_PADRAO as $modelo) {
+            $jaExiste = self::where('nome', $modelo['nome'])
+                ->where('local', $modelo['local'])
+                ->exists();
+
+            if ($jaExiste) {
+                $ret['existentes']++;
+                continue;
+            }
+
+            $turnos = [];
+            $ordem = 1;
+            foreach ($modelo['turnos'] as $label) {
+                $turnos[] = ['label' => $label, 'ordem' => $ordem];
+                $ordem++;
+            }
+
+            self::create([
+                'nome' => $modelo['nome'],
+                'local' => $modelo['local'],
+                // array puro: o cast 'array' cuida do json_encode
+                'config' => [
+                    'turnos' => $turnos,
+                    'rodape' => $modelo['rodape'],
+                ],
+                'ativo' => 's',
+            ]);
+
+            $ret['criados']++;
+        }
+
+        return $ret;
+    }
+
     /** Turnos ordenados do display */
     public function turnos(): array
     {

@@ -125,6 +125,7 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
         Route::resource('links-semanas','\App\Http\Controllers\LinksSemanasController',['parameters' => [
             'links-semanas' => 'id'
         ]]);
+        Route::post('displays/modelo',[\App\Http\Controllers\DisplaysController::class,'aplicarModelo'])->name('displays.modelo');
         Route::resource('displays','\App\Http\Controllers\DisplaysController',['parameters' => [
             'displays' => 'id'
         ]]);

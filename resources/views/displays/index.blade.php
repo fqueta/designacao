@@ -7,6 +7,13 @@
         <h1 class="m-0 tit-sep">Displays</h1>
     </div>
     <div class="col-sm-6 text-right">
+        <form action="{{ route('displays.modelo') }}" method="POST" class="d-inline"
+              onsubmit="return confirm('Criar os displays do modelo padrão (Teixeiras e Cascatinha) com nome, local e turnos? Displays já existentes não são duplicados.');">
+            @csrf
+            <button class="btn btn-outline-success btn-sm" title="Cria os 2 displays-base de uma vez">
+                <i class="fas fa-bolt"></i> Início rápido (modelo padrão)
+            </button>
+        </form>
         <a href="{{ route('displays.create') }}" class="btn btn-success btn-sm">
             <i class="fas fa-plus"></i> Novo display
         </a>
@@ -15,6 +22,12 @@
 @stop
 
 @section('content')
+@if (session('mens'))
+<div class="alert alert-{{ session('exec', true) ? 'success' : 'danger' }} alert-dismissible fade show" role="alert">
+    {{ session('mens') }}
+    <button type="button" class="close" data-dismiss="alert" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+</div>
+@endif
 <div class="card">
     <div class="card-body table-responsive p-0">
         <table class="table table-hover table-sm mb-0">
@@ -62,7 +75,10 @@
                 @empty
                 <tr>
                     <td colspan="4" class="text-center text-muted py-4">
-                        Nenhum display cadastrado. Clique em "Novo display" para começar.
+                        Nenhum display cadastrado.<br>
+                        Use <strong>Início rápido (modelo padrão)</strong> para criar os displays base
+                        (<strong>Teixeiras / Pq. da Lajinha</strong> e <strong>Cascatinha / FRANK TELHAS</strong>)
+                        com nome, local e turnos — ou clique em "Novo display" para começar do zero.
                     </td>
                 </tr>
                 @endforelse

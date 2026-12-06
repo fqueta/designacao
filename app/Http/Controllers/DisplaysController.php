@@ -63,6 +63,28 @@ class DisplaysController extends Controller
         return $this->resposta($request, $display, 'Display cadastrado com sucesso!');
     }
 
+    /**
+     * Início rápido (1ª semeadura): cria os displays do modelo padrão.
+     * POST /displays/modelo — idempotente (não duplica nome+local).
+     */
+    public function aplicarModelo()
+    {
+        $this->authorize('create', $this->routa);
+        $ret = Display::aplicarModeloPadrao();
+
+        if ($ret['criados']) {
+            $mens = 'Modelo aplicado: ' . $ret['criados'] . ' display(s) criado(s)';
+            if ($ret['existentes']) {
+                $mens .= ' (' . $ret['existentes'] . ' já existia(m))';
+            }
+            $mens .= '.';
+        } else {
+            $mens = 'Modelo padrão já estava aplicado (' . $ret['existentes'] . ' display(s) existente(s)).';
+        }
+
+        return redirect()->route('displays.index')->with(['exec' => true, 'mens' => $mens]);
+    }
+
     public function edit($id)
     {
         $this->authorize('update', $this->routa);
