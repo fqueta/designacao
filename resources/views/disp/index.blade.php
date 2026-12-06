@@ -221,6 +221,13 @@
 <div class="aviso {{ session('exec', true) ? 'ok-aviso' : 'erro-aviso' }}">{{ session('mens') }}</div>
 @endif
 
+@if (!$participa)
+<div class="aviso erro-aviso">
+    Você está marcado como <strong>não participante</strong> do arranjo dos displays.
+    Fale com o coordenador se precisar participar.
+</div>
+@endif
+
 @if (!$display)
     <div class="aviso">Nenhum display ativo no momento. Tente novamente mais tarde.</div>
 @else
@@ -285,6 +292,7 @@
             $turnosMap[$dd->id] = $dd->labelsTurnos();
         }
     @endphp
+    @if ($participa)
     <div class="rec-card">
         <h2>Disponibilidade recorrente</h2>
         <p class="rec-sub">
@@ -362,6 +370,7 @@
             <button type="submit">Salvar recorrência</button>
         </form>
     </div>
+    @endif
 @endif
 
 <div class="rodape">
@@ -373,6 +382,7 @@
 <script>
 var TOKEN = @json($token);
 var CSRF = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+var PODE_MARCAR = {{ $participa ? 'true' : 'false' }};
 
 function toast(msg, erro) {
     var t = document.getElementById('toast');
@@ -383,6 +393,10 @@ function toast(msg, erro) {
 }
 
 function alternar(btn) {
+    if (!PODE_MARCAR) {
+        toast('Você não está na lista de participantes dos displays.', true);
+        return;
+    }
     var marcado = btn.classList.contains('marcado');
     btn.classList.add('enviando');
 

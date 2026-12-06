@@ -7,6 +7,9 @@
         <h1 class="m-0 tit-sep">Disponibilidade</h1>
     </div>
     <div class="col-sm-6 text-right">
+        <a href="{{ route('displays.participantes') }}" class="btn btn-outline-primary btn-sm" title="Quem pode participar dos displays">
+            <i class="fas fa-user-check"></i> Participantes
+        </a>
         <a href="{{ route('displays.index') }}" class="btn btn-default btn-sm">
             <i class="fas fa-arrow-left"></i> Displays
         </a>

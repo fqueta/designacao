@@ -40,6 +40,80 @@ class DisplaysController extends Controller
         ]);
     }
 
+    // ==================== participantes dos displays ====================
+
+    /** GET displays/participantes — painel de qualificação */
+    public function participantes(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+
+        $busca = trim((string)$request->input('q', ''));
+
+        $base = Publicador::where('excluido', '=', 'n')->where('deletado', '=', 'n');
+        $total = (clone $base)->count();
+        $participam = (clone $base)->where('disp_participa', '=', 's')->count();
+
+        $query = (clone $base);
+        if ($busca !== '') {
+            $query->where('nome', 'like', '%' . $busca . '%');
+        }
+        $publicadores = $query->orderBy('nome')->get(['id', 'nome', 'fun', 'inativo', 'ativo', 'disp_participa']);
+
+        return view('displays.participantes', [
+            'publicadores' => $publicadores,
+            'busca' => $busca,
+            'total' => $total,
+            'participam' => $participam,
+            'titulo' => 'Participantes dos Displays',
+        ]);
+    }
+
+    /** POST displays/participante — alterna um publicador (AJAX) */
+    public function toggleParticipante(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate([
+            'id' => ['required', 'integer'],
+            'participar' => ['required', 'in:s,n'],
+        ]);
+
+        $pub = Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->find($request->input('id'));
+        if (!$pub) {
+            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado']);
+        }
+
+        $pub->disp_participa = $request->input('participar');
+        $pub->save();
+
+        return response()->json([
+            'exec' => true,
+            'participar' => $pub->disp_participa,
+            'mens' => $pub->disp_participa === 's'
+                ? $pub->nome . ' agora participa dos displays'
+                : $pub->nome . ' não participa dos displays',
+        ]);
+    }
+
+    /** POST displays/participantes-todos — marca/desmarca todos */
+    public function participantesTodos(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate(['participar' => ['required', 'in:s,n']]);
+
+        $n = Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->update(['disp_participa' => $request->input('participar')]);
+
+        return back()->with([
+            'exec' => true,
+            'mens' => $n . ' publicador(es) ' . ($request->input('participar') === 's'
+                ? 'liberado(s) para os displays'
+                : 'retirado(s) dos displays'),
+        ]);
+    }
+
     public function create()
     {
         $this->authorize('create', $this->routa);
@@ -234,6 +308,14 @@ class DisplaysController extends Controller
         $lista = $this->listaPublicadores();
         $nomesTodos = $lista->pluck('nome', 'id');
 
+        // Remove dos "Disponíveis" quem foi desqualificado para os displays
+        $participantes = $lista->pluck('id')->flip()->all();
+        foreach ($dispMap as $chaveDisp => $idsDisp) {
+            $dispMap[$chaveDisp] = array_values(array_filter($idsDisp, function ($pid) use ($participantes) {
+                return isset($participantes[$pid]);
+            }));
+        }
+
         // Monta os dias do calendário
         $semanaDias = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
         $calendario = [];
@@ -298,11 +380,14 @@ class DisplaysController extends Controller
 
         $brutos = array_values(array_filter(array_map('intval', (array)$request->input('pessoas', []))));
         $ids = array_slice(array_unique($brutos), 0, 3);
-        // Só publicadores existentes, preservando a ordem escolhida (evita célula "#id")
-        $existentes = Publicador::whereIn('id', $ids)->pluck('id')->all();
+        // Só publicadores existentes e qualificados para os displays,
+        // preservando a ordem escolhida (evita célula "#id")
+        $existentes = Publicador::whereIn('id', $ids)
+            ->where('disp_participa', '=', 's')
+            ->pluck('id')->all();
         $ids = array_values(array_intersect($ids, $existentes));
         if (count($brutos) && !count($ids)) {
-            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado']);
+            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado ou fora da lista de participantes dos displays']);
         }
 
         $dados = [
@@ -645,12 +730,13 @@ class DisplaysController extends Controller
 
     // ========================== helpers ==========================
 
-    /** Publicadores ativos para atribuição */
+    /** Publicadores ativos para atribuição (somente qualificados p/ displays) */
     protected function listaPublicadores()
     {
         return Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
+            ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get(['id', 'nome', 'genero']);
     }

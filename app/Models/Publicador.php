@@ -22,7 +22,8 @@ class Publicador extends Model
         'tel',
         'config',
         'tags',
-        'endereco'
+        'endereco',
+        'disp_participa'
     ];
     protected $table = 'publicadores';
 

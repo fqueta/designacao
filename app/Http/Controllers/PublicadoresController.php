@@ -391,6 +391,7 @@ class PublicadoresController extends Controller
             // ],
             'obs'=>['label'=>'Observação','active'=>false,'type'=>'textarea','exibe_busca'=>'d-block','event'=>'','tam'=>'12'],
             'ativo'=>['label'=>'Liberar','active'=>true,'type'=>'chave_checkbox','value'=>'s','valor_padrao'=>'s','exibe_busca'=>'d-none','event'=>'','tam'=>'3','arr_opc'=>['s'=>'Sim','n'=>'Não']],
+            'disp_participa'=>['label'=>'Displays','active'=>true,'type'=>'chave_checkbox','value'=>'s','valor_padrao'=>'s','exibe_busca'=>'d-none','event'=>'','tam'=>'3','arr_opc'=>['s'=>'Sim','n'=>'Não']],
             'config[designacao]'=>['label'=>'Designação','active'=>false,'type'=>'html','exibe_busca'=>'d-none','event'=>'','tam'=>'12','script'=>'publicadores.config_designacao','dados'=>['value'=>@$dados['config'],'tipoDesigancao'=>$tipoDesigancao,'d'=>$dados,'partes_fim_semana'=>$partes_fim_semana],'script_show'=>'publicadores.show_config_designacao'],
 
         ];
@@ -485,6 +486,7 @@ class PublicadoresController extends Controller
         $dados = $request->all();
         $ajax = isset($dados['ajax'])?$dados['ajax']:'n';
         $dados['ativo'] = isset($dados['ativo'])?$dados['ativo']:'n';
+        $dados['disp_participa'] = isset($dados['disp_participa'])?$dados['disp_participa']:'n';
         $dados['autor'] = isset($dados['autor'])?$dados['autor']:$user;
         //dd($dados);
 
@@ -644,6 +646,7 @@ class PublicadoresController extends Controller
         }
         $userLogadon = Auth::id();
         $data['ativo'] = isset($data['ativo'])?$data['ativo']:'n';
+        $data['disp_participa'] = isset($data['disp_participa'])?$data['disp_participa']:'n';
         $data['autor'] = $userLogadon;
         $data['tags'] = isset($data['tags'])?$data['tags']:[];
 

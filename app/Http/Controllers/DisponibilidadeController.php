@@ -31,6 +31,7 @@ class DisponibilidadeController extends Controller
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('ativo', '=', 's')
+            ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get();
 
@@ -57,7 +58,10 @@ class DisponibilidadeController extends Controller
             $fim = date('Y-m-t', strtotime($inicio));
 
             // Matriz de cobertura: data|turno => total de marcadores
+            // (somente participantes ativos dos displays)
+            $idsParticipam = $publicadores->pluck('id')->all();
             foreach (DisplayDisponibilidade::where('id_display', $display->id)
+                ->whereIn('id_publicador', $idsParticipam)
                 ->whereBetween('data', [$inicio, $fim])->get() as $dp) {
                 $chave = $dp->data->format('Y-m-d') . '|' . $dp->turno;
                 $cobertura[$chave] = ($cobertura[$chave] ?? 0) + 1;
@@ -81,6 +85,7 @@ class DisponibilidadeController extends Controller
 
             // Total de pessoas que marcaram algo no mês deste display
             $totalMarcaram = DisplayDisponibilidade::where('id_display', $display->id)
+                ->whereIn('id_publicador', $idsParticipam)
                 ->whereBetween('data', [$inicio, $fim])
                 ->distinct()->count('id_publicador');
 

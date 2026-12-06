@@ -7,6 +7,9 @@
         <h1 class="m-0 tit-sep">Displays</h1>
     </div>
     <div class="col-sm-6 text-right">
+        <a href="{{ route('displays.participantes') }}" class="btn btn-outline-primary btn-sm" title="Quem pode participar dos displays">
+            <i class="fas fa-user-check"></i> Participantes
+        </a>
         <form action="{{ route('displays.modelo') }}" method="POST" class="d-inline"
               onsubmit="return confirm('Criar os displays do modelo padrão (Teixeiras e Cascatinha) com nome, local e turnos? Displays já existentes não são duplicados.');">
             @csrf

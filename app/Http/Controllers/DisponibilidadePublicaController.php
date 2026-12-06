@@ -57,10 +57,11 @@ class DisponibilidadePublicaController extends Controller
         $displayId = (int)$request->input('display', optional($displays->first())->id);
         $display = $displays->firstWhere('id', $displayId) ?: $displays->first();
 
-        // Publicadores ativos (para escolher o parceiro da recorrência)
+        // Publicadores ativos e qualificados (para escolher o parceiro da recorrência)
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('ativo', '=', 's')
+            ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get(['id', 'nome']);
         $nomes = $publicadores->pluck('nome', 'id');
@@ -96,6 +97,7 @@ class DisponibilidadePublicaController extends Controller
             'display' => $display,
             'publicadores' => $publicadores,
             'recorrencias' => $recorrencias,
+            'participa' => ($pub->disp_participa ?? 's') === 's',
             'mes' => $mes,
             'ano' => $ano,
             'm' => $m,
@@ -114,6 +116,13 @@ class DisponibilidadePublicaController extends Controller
     public function toggle($token, Request $request)
     {
         $pub = $this->porToken($token);
+
+        if (($pub->disp_participa ?? 's') !== 's') {
+            return response()->json([
+                'exec' => false,
+                'mens' => 'Você não está na lista de participantes dos displays. Fale com o coordenador.',
+            ]);
+        }
 
         $request->validate([
             'id_display' => ['required', 'integer'],
@@ -157,6 +166,13 @@ class DisponibilidadePublicaController extends Controller
     public function salvarRecorrencia($token, Request $request)
     {
         $pub = $this->porToken($token);
+
+        if (($pub->disp_participa ?? 's') !== 's') {
+            return back()->with([
+                'exec' => false,
+                'mens' => 'Você não está na lista de participantes dos displays. Fale com o coordenador.',
+            ]);
+        }
 
         $request->validate([
             'id_display' => ['required', 'integer'],
