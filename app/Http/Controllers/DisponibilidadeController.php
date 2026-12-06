@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Display;
+use App\Models\DisplayDesignacao;
+use App\Models\DisplayDia;
 use App\Models\DisplayDisponibilidade;
 use App\Models\DisplayRecorrencia;
 use App\Models\Publicador;
@@ -199,11 +201,158 @@ class DisponibilidadeController extends Controller
         return back()->with(['exec' => true, 'mens' => 'Recorrência removida']);
     }
 
-    protected function voltarRec(Request $request, string $mens, bool $exec = true)
+    /**
+     * POST disponibilidade/gerar — copia as duplas escaladas na última
+     * planilha para o mês aberto, no mesmo dia da semana + turno.
+     * Ex.: 1ª quinta de dezembro (3 turnos) → 1ª quinta do mês alvo.
+     */
+    public function gerarDoMesAnterior(Request $request)
     {
+        $this->authorize('update', $this->routa);
+
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'mes' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'origem' => ['nullable', 'in:disponibilidade,calendario'],
+        ]);
+
+        $display = Display::find($request->input('id_display'));
+        if (!$display || $display->ativo !== 's') {
+            return $this->voltarGerar($request, 'Display não encontrado', false, null);
+        }
+
+        [$ano, $m] = explode('-', $request->input('mes'));
+        $inicio = sprintf('%04d-%02d-01', (int)$ano, (int)$m);
+        $fim = date('Y-m-t', strtotime($inicio));
+
+        // Última data designada antes do mês alvo
+        $ultimaData = DisplayDesignacao::where('id_display', $display->id)
+            ->where('data', '<', $inicio)
+            ->max('data');
+        if (!$ultimaData) {
+            return $this->voltarGerar($request,
+                'Não há designações anteriores a ' . $request->input('mes') . ' para gerar a disponibilidade.', false);
+        }
+        $origemMes = substr((string)$ultimaData, 0, 7);
+        $iniOrigem = $origemMes . '-01';
+        $fimOrigem = date('Y-m-t', strtotime($iniOrigem));
+
+        $designacoes = DisplayDesignacao::where('id_display', $display->id)
+            ->whereBetween('data', [$iniOrigem, $fimOrigem])
+            ->get();
+
+        // Só gera para quem hoje é elegível ao arranjo
+        $elegiveis = Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
+            ->where('ativo', '=', 's')
+            ->where('disp_participa', '=', 's')
+            ->pluck('id')->flip();
+
+        $turnos = $display->labelsTurnos();
+        $semAtividades = DisplayDia::where('id_display', $display->id)
+            ->where('tipo', '=', 'sem_atividades')
+            ->whereBetween('data', [$inicio, $fim])
+            ->pluck('data')
+            ->map(function ($d) { return substr((string)$d, 0, 10); })
+            ->flip();
+
+        $totalDias = (int)cal_days_in_month(CAL_GREGORIAN, (int)$m, (int)$ano);
+        $primeiroDiaSemana = (int)date('w', strtotime($inicio));
+
+        $alvos = [];
+        $puladasSem = 0;      // data sem atividades no mês alvo
+        $puladasEleg = 0;     // pessoa fora do arranjo hoje
+        $puladasTurno = 0;    // turno removido da configuração
+        $puladasSemana = 0;   // mês alvo não tem a mesma ocorrência do dia
+
+        foreach ($designacoes as $desig) {
+            $data = $desig->data->format('Y-m-d');
+            $semana = (int)date('w', strtotime($data));
+            $ocorrencia = intdiv((int)date('j', strtotime($data)) - 1, 7) + 1;
+            $deslocamento = ($semana - $primeiroDiaSemana + 7) % 7;
+            $diaAlvo = 1 + $deslocamento + 7 * ($ocorrencia - 1);
+
+            if ($diaAlvo > $totalDias) {
+                $puladasSemana++;
+                continue;
+            }
+
+            $dataAlvo = sprintf('%04d-%02d-%02d', (int)$ano, (int)$m, $diaAlvo);
+            if ($semAtividades->has($dataAlvo)) {
+                $puladasSem++;
+                continue;
+            }
+            if (!in_array($desig->turno, $turnos, true)) {
+                $puladasTurno++;
+                continue;
+            }
+
+            foreach ($desig->pessoasIds() as $pid) {
+                if (!$elegiveis->has($pid)) {
+                    $puladasEleg++;
+                    continue;
+                }
+                $alvos[$pid . '|' . $display->id . '|' . $dataAlvo . '|' . $desig->turno] = [
+                    'id_publicador' => (int)$pid,
+                    'id_display' => $display->id,
+                    'data' => $dataAlvo,
+                    'turno' => $desig->turno,
+                    'created_at' => now(),
+                ];
+            }
+        }
+
+        $novas = 0;
+        foreach (array_chunk(array_values($alvos), 200) as $lote) {
+            $novas += DisplayDisponibilidade::insertOrIgnore($lote);
+        }
+        $jaExistiam = count($alvos) - $novas;
+
+        $mens = $novas . ' disponibilidade(s) gerada(s) para ' . $request->input('mes') .
+            ' a partir da planilha de ' . $origemMes . '.';
+        $detalhes = [];
+        if ($jaExistiam > 0) {
+            $detalhes[] = $jaExistiam . ' já existia(m)';
+        }
+        if ($puladasSem > 0) {
+            $detalhes[] = $puladasSem . ' célula(s) em dia sem atividades';
+        }
+        if ($puladasEleg > 0) {
+            $detalhes[] = $puladasEleg . ' de publicador(es) fora do arranjo';
+        }
+        if ($puladasTurno > 0) {
+            $detalhes[] = $puladasTurno . ' célula(s) de turno removido';
+        }
+        if ($puladasSemana > 0) {
+            $detalhes[] = $puladasSemana . ' célula(s) sem a mesma semana no mês';
+        }
+        if ($detalhes) {
+            $mens .= ' Ignoradas: ' . implode(', ', $detalhes) . '.';
+        }
+        if ($novas === 0 && $jaExistiam === 0) {
+            $mens = 'Nenhuma disponibilidade pôde ser gerada para ' . $request->input('mes') .
+                ' a partir da planilha de ' . $origemMes . '. ' . implode(', ', $detalhes) . '.';
+        }
+
+        return $this->voltarGerar($request, $mens, true, $display);
+    }
+
+    protected function voltarGerar(Request $request, string $mens, bool $exec = true, ?Display $display = null)
+    {
+        $displayId = $display ? $display->id : (int)$request->input('id_display');
+        $mes = $request->input('mes', date('Y-m'));
+
+        if ($request->input('origem') === 'calendario') {
+            return redirect()->route('displays.calendario', [
+                'id' => $displayId,
+                'mes' => $mes,
+            ])->with(['exec' => $exec, 'mens' => $mens]);
+        }
+
         return redirect()->route('disponibilidade.index', [
-            'display' => (int)$request->input('id_display'),
-            'mes' => $request->input('mes', date('Y-m')),
+            'display' => $displayId,
+            'mes' => $mes,
         ])->with(['exec' => $exec, 'mens' => $mens]);
     }
 }

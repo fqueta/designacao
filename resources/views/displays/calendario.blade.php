@@ -18,6 +18,13 @@
 @stop
 
 @section('content')
+@if (session('mens'))
+<div class="alert alert-{{ session('exec', true) ? 'success' : 'danger' }} alert-dismissible fade show" role="alert">
+    {{ session('mens') }}
+    <button type="button" class="close" data-dismiss="alert" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+</div>
+@endif
+
 {{-- Barra de navegação e ações --}}
 <div class="d-flex flex-wrap align-items-center mb-3">
     <div class="btn-group mr-3">
@@ -32,6 +39,17 @@
     <button type="button" id="btn-auto" class="btn btn-success btn-sm mr-2">
         <i class="fas fa-magic"></i> Preencher automaticamente
     </button>
+    <form method="POST" action="{{ route('disponibilidade.gerar') }}" class="mr-2"
+          onsubmit="return confirm('Gerar a disponibilidade de {{ $mes }} a partir das duplas da última planilha (mesmo dia da semana + turno)? O que já existe não é duplicado.');">
+        @csrf
+        <input type="hidden" name="id_display" value="{{ $display->id }}">
+        <input type="hidden" name="mes" value="{{ $mes }}">
+        <input type="hidden" name="origem" value="calendario">
+        <button type="submit" class="btn btn-outline-success btn-sm"
+                title="Usa as duplas escaladas na última planilha e marca no mesmo dia da semana e turno deste mês">
+            <i class="fas fa-copy"></i> Gerar do mês anterior
+        </button>
+    </form>
     <button type="button" id="btn-print" class="btn btn-outline-secondary btn-sm mr-2">
         <i class="fas fa-print"></i> Imprimir
     </button>

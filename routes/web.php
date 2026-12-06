@@ -138,6 +138,7 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
         ]]);
         Route::get('displays/{id}/calendario',[\App\Http\Controllers\DisplaysController::class,'calendario'])->where('id','[0-9]+')->name('displays.calendario');
         Route::get('disponibilidade',[\App\Http\Controllers\DisponibilidadeController::class,'index'])->name('disponibilidade.index');
+        Route::post('disponibilidade/gerar',[\App\Http\Controllers\DisponibilidadeController::class,'gerarDoMesAnterior'])->name('disponibilidade.gerar');
         Route::post('disponibilidade/recorrencia',[\App\Http\Controllers\DisponibilidadeController::class,'salvarRecorrencia'])->name('disponibilidade.recorrencia.salvar');
         Route::post('disponibilidade/recorrencia/{id}/remover',[\App\Http\Controllers\DisponibilidadeController::class,'removerRecorrencia'])->where('id','[0-9]+')->name('disponibilidade.recorrencia.remover');
         Route::resource('qoptions','\App\Http\Controllers\admin\QoptionsController',['parameters' => [

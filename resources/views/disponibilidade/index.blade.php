@@ -57,11 +57,30 @@
             <span class="badge badge-success p-2">
                 {{ $totalMarcaram }} publicador(es) marcaram disponibilidade neste mês
             </span>
-            <a href="{{ route('displays.calendario', ['id' => $display->id, 'mes' => $mes]) }}"
-               class="btn btn-primary btn-sm ml-auto">
-                <i class="fas fa-calendar"></i> Abrir calendário
-            </a>
+            <div class="ml-auto d-flex align-items-center">
+                <form method="POST" action="{{ route('disponibilidade.gerar') }}" class="mr-2"
+                      onsubmit="return confirm('Gerar a disponibilidade de {{ $mes }} a partir das duplas da última planilha (mesmo dia da semana + turno)? O que já existe não é duplicado.');">
+                    @csrf
+                    <input type="hidden" name="id_display" value="{{ $display->id }}">
+                    <input type="hidden" name="mes" value="{{ $mes }}">
+                    <input type="hidden" name="origem" value="disponibilidade">
+                    <button type="submit" class="btn btn-outline-success btn-sm"
+                            title="Usa as duplas escaladas na última planilha e marca no mesmo dia da semana e turno deste mês">
+                        <i class="fas fa-copy"></i> Gerar do mês anterior
+                    </button>
+                </form>
+                <a href="{{ route('displays.calendario', ['id' => $display->id, 'mes' => $mes]) }}"
+                   class="btn btn-primary btn-sm">
+                    <i class="fas fa-calendar"></i> Abrir calendário
+                </a>
+            </div>
         </div>
+
+        <p class="text-muted small mb-2">
+            <i class="fas fa-info-circle"></i>
+            <strong>Gerar do mês anterior:</strong> abra o mês que deseja preencher e o botão copia as duplas
+            escaladas na última planilha para o mesmo dia da semana e turno. O que já existe não é duplicado.
+        </p>
 
         <div class="table-responsive">
             <table class="table table-sm table-bordered text-center mb-0" style="min-width: 520px">
