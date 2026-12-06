@@ -101,3 +101,13 @@ Logs de falha do resolver: `storage/logs/laravel.log` (`LinkSemanaResolver: ...`
 - [x] Virada de ano (`dia>29 && semana>50 => ano++` errava ex.: `2025-12-29` → `/2025/1`). **Resolvido:** usa `date('o', strtotime($data))` (ano ISO-8601) em `link_programacao_woljw()` e `link_programacao_jworg()` — verificado: `2025-12-29 → /2026/1`, `2021-01-01 → /2020/53`. (Na prática o Resolver nem usa esse template, só a página da biblioteca.)
 - [x] Throttle da WOL em syncs de N semanas. **Amenizadado:** página mensal cacheada em arquivo por 12h (`wol_lib_{ano}_{mes}`); sync de 8 semanas do mesmo mês = 1 download. Falhas 404 (apostila não publicada) **não** são cacheadas. Mantidos `sleep()` e timeouts.
 - [ ] `TesteController@index` tem chamadas comentadas de debug — inofensivo (rota exige auth `tenant.auth`), manter como referência.
+
+## 9. Área Displays (planilhas mensais + disponibilidade)
+
+- **Tabelas (tenant):** `displays` (nome, local, `config` JSON `{"turnos":[{"label","ordem"}],"rodape"}`, ativo), `display_designacoes` (data × turno(label) × pessoa1..3 + autor), `display_dias` (dia `sem_atividades` → linha vermelha), `display_disponibilidades` (publicador × data × turno).
+- **Rotas:** `resource displays` + `displays/{id}/calendario`, AJAX `ajax/display-celula|dia|auto`, admin `disponibilidade` (links/WhatsApp/cobertura), públicas `GET /disp/{token}` + `POST /disp/{token}/toggle` (throttle 120/min, sem login).
+- **Link pessoal:** coluna `publicadores.disp_token` (hex48, backfill na migration) via `Publicador::garantirDispToken()`; coordenador manda o link no WhatsApp — o publicador marca disponibilidade por dia+turno.
+- **Permissões:** menus id 14 `displays` (raiz, perfis `documentos|qoptions|users|publicadores`) e id 15 `disponibilidade` (liberado a todos os perfis).
+- **Migrations:** rodar nos DOIS bancos — `php artisan migrate` (central) e `php artisan tenancy:migrate ba` (tenant). Há cópias em `database/migrations/tenant/`.
+- [x] **`config` do display deve ser passado como ARRAY** ao model (`cast array` faz json_encode — string gera double-encode).
+- [x] **Ordem de middleware (06/12/2026):** `Authenticate` rodava ANTES de `TenancyMiddleware` (prioridade do Laravel), validando a sessão na conexão **central** → users só-existentes no tenant (ids 3–6) eram rejeitados com redirect ao login. **Resolvido:** `TenancyMiddleware` inserido em `$middlewarePriority` (`app/Http/Kernel.php`) logo antes de `AuthenticatesRequests`. Ordem final: `… StartSession, ShareErrors, Tenancy, Authenticate, SubstituteBindings, TenantAuth`.

@@ -25,4 +25,23 @@ class Publicador extends Model
         'endereco'
     ];
     protected $table = 'publicadores';
+
+    /**
+     * Garante que o publicador tenha token de disponibilidade e o retorna.
+     * Usado para gerar o link pessoal /disp/{token} (marcação sem login).
+     */
+    public function garantirDispToken(): string
+    {
+        if (!empty($this->disp_token)) {
+            return $this->disp_token;
+        }
+        do {
+            $token = bin2hex(random_bytes(24));
+            $existe = static::where('disp_token', $token)->exists();
+        } while ($existe);
+
+        static::where('id', $this->id)->update(['disp_token' => $token]);
+        $this->disp_token = $token;
+        return $token;
+    }
 }

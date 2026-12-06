@@ -1,0 +1,498 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Display;
+use App\Models\DisplayDesignacao;
+use App\Models\DisplayDia;
+use App\Models\DisplayDisponibilidade;
+use App\Models\Publicador;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Área de Displays: locais com turnos, calendário mensal de designações
+ * (pares), disponibilidade dos publicadores e preenchimento automático.
+ */
+class DisplaysController extends Controller
+{
+    public $routa = 'displays';
+    public $tab = 'displays';
+    public $label = 'Display';
+
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    // ============================ CRUD ============================
+
+    public function index()
+    {
+        $this->authorize('ler', $this->routa);
+        $displays = Display::orderBy('nome')->get();
+        return view('displays.index', [
+            'displays' => $displays,
+            'routa' => $this->routa,
+            'titulo' => 'Displays',
+        ]);
+    }
+
+    public function create()
+    {
+        $this->authorize('create', $this->routa);
+        return view('displays.form', [
+            'display' => null,
+            'routa' => $this->routa,
+            'titulo' => 'Novo Display',
+        ]);
+    }
+
+    /** /displays/{id} → abre o calendário do mês atual */
+    public function show($id)
+    {
+        return redirect()->route('displays.calendario', ['id' => $id]);
+    }
+
+    public function store(Request $request)
+    {
+        $this->authorize('create', $this->routa);
+        $dados = $this->validar($request);
+        $display = Display::create($dados);
+        return $this->resposta($request, $display, 'Display cadastrado com sucesso!');
+    }
+
+    public function edit($id)
+    {
+        $this->authorize('update', $this->routa);
+        $display = Display::find($id);
+        if (!$display) {
+            return redirect()->route($this->routa . '.index')
+                ->with(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+        return view('displays.form', [
+            'display' => $display,
+            'routa' => $this->routa,
+            'titulo' => 'Editar Display: ' . $display->nome,
+        ]);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $this->authorize('update', $this->routa);
+        $display = Display::find($id);
+        if (!$display) {
+            return $this->resposta($request, null, 'Display não encontrado', false);
+        }
+        $dados = $this->validar($request, $id);
+        $display->update($dados);
+        return $this->resposta($request, $display, 'Display atualizado com sucesso!');
+    }
+
+    public function destroy($id)
+    {
+        $this->authorize('delete', $this->routa);
+        $display = Display::find($id);
+        if (!$display) {
+            return $this->resposta(request(), null, 'Display não encontrado', false);
+        }
+        $display->delete();
+        return $this->resposta(request(), $display, 'Display excluído com sucesso!');
+    }
+
+    /** Valida e monta os dados (turnos viram JSON em config) */
+    protected function validar(Request $request, $id = null)
+    {
+        $request->validate([
+            'nome' => ['required', 'string', 'max:100'],
+            'local' => ['nullable', 'string', 'max:150'],
+            'turnos' => ['required', 'array', 'min:1', 'max:8'],
+            'turnos.*' => ['required', 'string', 'max:100'],
+        ]);
+
+        $turnos = [];
+        $ordem = 1;
+        foreach (array_values($request->input('turnos', [])) as $label) {
+            $label = trim($label);
+            if ($label === '') {
+                continue;
+            }
+            $turnos[] = ['label' => $label, 'ordem' => $ordem];
+            $ordem++;
+        }
+
+        return [
+            'nome' => trim($request->input('nome')),
+            'local' => trim((string)$request->input('local')) ?: null,
+            // array puro: o cast 'array' do model cuida do json_encode
+            'config' => [
+                'turnos' => $turnos,
+                'rodape' => trim((string)$request->input('rodape')) ?: null,
+            ],
+            'ativo' => $request->input('ativo', 's') === 'n' ? 'n' : 's',
+        ];
+    }
+
+    /** Responde JSON (ajax=s) ou redirect */
+    protected function resposta(Request $request, $model, $mens, $exec = true)
+    {
+        $ret = ['exec' => $exec, 'mens' => $mens];
+        if ($request->input('ajax') === 's') {
+            return response()->json($ret);
+        }
+        return redirect()->route($this->routa . '.index', $ret);
+    }
+
+    // ========================= CALENDÁRIO =========================
+
+    /**
+     * Calendário mensal do display (formato das planilhas).
+     * GET /displays/{id}/calendario?mes=YYYY-MM
+     */
+    public function calendario($id, Request $request)
+    {
+        $this->authorize('ler', $this->routa);
+        $display = Display::find($id);
+        if (!$display) {
+            return redirect()->route($this->routa . '.index')
+                ->with(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+
+        $mes = $request->input('mes', date('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $mes)) {
+            $mes = date('Y-m');
+        }
+        [$ano, $m] = explode('-', $mes);
+        $m = (int)$m;
+        $ano = (int)$ano;
+
+        $diasNoMes = cal_days_in_month(CAL_GREGORIAN, $m, $ano);
+        $inicio = sprintf('%04d-%02d-01', $ano, $m);
+        $fim = sprintf('%04d-%02d-%02d', $ano, $m, $diasNoMes);
+
+        // Designações do mês: chave "Y-m-d|turno"
+        $cells = [];
+        $idsPessoas = [];
+        $desigs = DisplayDesignacao::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])
+            ->get();
+        foreach ($desigs as $d) {
+            $cells[$d->data->format('Y-m-d') . '|' . $d->turno] = $d;
+            foreach ($d->pessoasIds() as $pid) {
+                $idsPessoas[] = $pid;
+            }
+        }
+
+        // Dias SEM ATIVIDADES: "Y-m-d" => tipo
+        $semAtiv = [];
+        $dias = DisplayDia::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])
+            ->get();
+        foreach ($dias as $dia) {
+            $semAtiv[$dia->data->format('Y-m-d')] = $dia->tipo;
+        }
+
+        // Nomes das pessoas designadas
+        $nomesPessoas = Publicador::whereIn('id', array_unique($idsPessoas))
+            ->pluck('nome', 'id');
+
+        // Disponibilidades do mês: "Y-m-d|turno" => [ids]
+        $dispMap = [];
+        $disps = DisplayDisponibilidade::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])
+            ->get();
+        foreach ($disps as $dp) {
+            $chave = $dp->data->format('Y-m-d') . '|' . $dp->turno;
+            $dispMap[$chave][] = (int)$dp->id_publicador;
+        }
+
+        // Lista de publicadores ativos (para os selects do modal)
+        $lista = $this->listaPublicadores();
+        $nomesTodos = $lista->pluck('nome', 'id');
+
+        // Monta os dias do calendário
+        $semanaDias = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+        $calendario = [];
+        for ($dia = 1; $dia <= $diasNoMes; $dia++) {
+            $dataStr = sprintf('%04d-%02d-%02d', $ano, $m, $dia);
+            $ts = strtotime($dataStr);
+            $calendario[] = [
+                'dia' => $dia,
+                'data' => $dataStr,
+                'semana' => $semanaDias[(int)date('w', $ts)],
+                'eDomingo' => ((int)date('w', $ts) === 0),
+                'semAtividades' => isset($semAtiv[$dataStr]),
+            ];
+        }
+
+        // Mês anterior/próximo para navegação
+        $mesAnt = date('Y-m', strtotime($inicio . ' -1 month'));
+        $mesProx = date('Y-m', strtotime($inicio . ' +1 month'));
+
+        return view('displays.calendario', [
+            'display' => $display,
+            'turnos' => $display->turnos(),
+            'calendario' => $calendario,
+            'cells' => $cells,
+            'semAtiv' => $semAtiv,
+            'nomesPessoas' => $nomesPessoas,
+            'nomesTodos' => $nomesTodos,
+            'dispMap' => $dispMap,
+            'lista' => $lista,
+            'mes' => $mes,
+            'mesAnt' => $mesAnt,
+            'mesProx' => $mesProx,
+            'nomeMes' => $this->nomeMes($m) . ' de ' . $ano,
+            'routa' => $this->routa,
+            'titulo' => 'Display – ' . $display->nome,
+        ]);
+    }
+
+    // ======================= AJAX (células) =======================
+
+    /**
+     * Salva/limpa a atribuição de uma célula (data x turno).
+     * POST: id_display, data, turno, pessoas[] (0 a 3 ids)
+     */
+    public function salvarCelula(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'data' => ['required', 'date'],
+            'turno' => ['required', 'string', 'max:100'],
+        ]);
+
+        $display = Display::find($request->input('id_display'));
+        if (!$display) {
+            return response()->json(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+        if (!in_array($request->input('turno'), $display->labelsTurnos(), true)) {
+            // Evita linha órfã com label antigo (ex.: aba aberta antes de renomear o turno)
+            return response()->json(['exec' => false, 'mens' => 'Turno inválido']);
+        }
+
+        $brutos = array_values(array_filter(array_map('intval', (array)$request->input('pessoas', []))));
+        $ids = array_slice(array_unique($brutos), 0, 3);
+        // Só publicadores existentes, preservando a ordem escolhida (evita célula "#id")
+        $existentes = Publicador::whereIn('id', $ids)->pluck('id')->all();
+        $ids = array_values(array_intersect($ids, $existentes));
+        if (count($brutos) && !count($ids)) {
+            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado']);
+        }
+
+        $dados = [
+            'id_display' => (int)$request->input('id_display'),
+            'data' => $request->input('data'),
+            'turno' => $request->input('turno'),
+            'autor' => Auth::id(),
+        ];
+        for ($i = 1; $i <= 3; $i++) {
+            $dados['pessoa' . $i] = isset($ids[$i - 1]) ? $ids[$i - 1] : null;
+        }
+
+        if (count($ids) === 0) {
+            // Sem pessoas → remove a célula
+            DisplayDesignacao::where('id_display', $dados['id_display'])
+                ->where('data', $dados['data'])
+                ->where('turno', $dados['turno'])
+                ->delete();
+            return response()->json(['exec' => true, 'mens' => 'Célula limpa', 'vazio' => true]);
+        }
+
+        DisplayDesignacao::updateOrCreate(
+            [
+                'id_display' => $dados['id_display'],
+                'data' => $dados['data'],
+                'turno' => $dados['turno'],
+            ],
+            $dados
+        );
+
+        $nomes = Publicador::whereIn('id', $ids)->pluck('nome', 'id');
+        $rotulo = implode(' / ', array_map(function ($i) use ($nomes) {
+            return $nomes[$i] ?? ('#' . $i);
+        }, $ids));
+
+        return response()->json(['exec' => true, 'mens' => 'Atribuído: ' . $rotulo, 'rotulo' => $rotulo]);
+    }
+
+    /**
+     * Alterna o dia como "SEM ATIVIDADES" (linha vermelha).
+     * POST: id_display, data
+     */
+    public function toggleDia(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'data' => ['required', 'date'],
+        ]);
+
+        if (!Display::find($request->input('id_display'))) {
+            return response()->json(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+
+        $existe = DisplayDia::where('id_display', $request->input('id_display'))
+            ->where('data', $request->input('data'))
+            ->first();
+
+        if ($existe) {
+            $existe->delete();
+            return response()->json(['exec' => true, 'ativado' => false, 'mens' => 'Dia liberado']);
+        }
+
+        DisplayDia::create([
+            'id_display' => $request->input('id_display'),
+            'data' => $request->input('data'),
+            'tipo' => 'sem_atividades',
+        ]);
+        return response()->json(['exec' => true, 'ativado' => true, 'mens' => 'Dia marcado como SEM ATIVIDADES']);
+    }
+
+    /**
+     * Preenche automaticamente as células vazias do mês com base na
+     * disponibilidade (2 pessoas por turno, priorizando quem tem menos turnos).
+     * POST: id_display, mes (YYYY-MM)
+     */
+    public function preencherAuto(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'mes' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $display = Display::find($request->input('id_display'));
+        if (!$display) {
+            return response()->json(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+
+        [$ano, $m] = explode('-', $request->input('mes'));
+        $m = (int)$m;
+        $ano = (int)$ano;
+        $diasNoMes = cal_days_in_month(CAL_GREGORIAN, $m, $ano);
+        $inicio = sprintf('%04d-%02d-01', $ano, $m);
+        $fim = sprintf('%04d-%02d-%02d', $ano, $m, $diasNoMes);
+
+        $turnos = $display->labelsTurnos();
+        if (!count($turnos)) {
+            return response()->json(['exec' => false, 'mens' => 'Este display não tem turnos configurados']);
+        }
+
+        // Dias SEM ATIVIDADES do mês
+        $diasBloq = DisplayDia::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])
+            ->pluck('data')->map(function ($d) {
+                return $d->format('Y-m-d');
+            })->flip()->all();
+
+        // Células já preenchidas
+        $preenchidas = DisplayDesignacao::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])
+            ->get()->keyBy(function ($d) {
+                return $d->data->format('Y-m-d') . '|' . $d->turno;
+            });
+
+        // Disponibilidades do mês: "Y-m-d|turno" => [ids]
+        $dispMap = [];
+        foreach (DisplayDisponibilidade::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])->get() as $dp) {
+            $dispMap[$dp->data->format('Y-m-d') . '|' . $dp->turno][] = (int)$dp->id_publicador;
+        }
+
+        // Carga de cada pessoa no mês (designações já existentes)
+        $carga = [];
+        foreach ($preenchidas as $cel) {
+            foreach ($cel->pessoasIds() as $pid) {
+                $carga[$pid] = ($carga[$pid] ?? 0) + 1;
+            }
+        }
+
+        $listaAtivos = $this->listaPublicadores()->pluck('id')->flip()->all();
+
+        $criadas = 0;
+        for ($dia = 1; $dia <= $diasNoMes; $dia++) {
+            $dataStr = sprintf('%04d-%02d-%02d', $ano, $m, $dia);
+            if (isset($diasBloq[$dataStr])) {
+                continue;
+            }
+            foreach ($turnos as $turno) {
+                $chave = $dataStr . '|' . $turno;
+                if (isset($preenchidas[$chave])) {
+                    continue; // já tem atribuição
+                }
+                $candidatos = $dispMap[$chave] ?? [];
+                // só ativos e sem atribuição nesse dia em outro turno? (permitido repetir no dia)
+                $candidatos = array_values(array_filter($candidatos, function ($pid) use ($listaAtivos) {
+                    return isset($listaAtivos[$pid]);
+                }));
+                if (!count($candidatos)) {
+                    continue;
+                }
+                // menor carga primeiro (empate: menor id)
+                usort($candidatos, function ($a, $b) use ($carga) {
+                    $ca = $carga[$a] ?? 0;
+                    $cb = $carga[$b] ?? 0;
+                    if ($ca !== $cb) {
+                        return $ca <=> $cb;
+                    }
+                    return $a <=> $b;
+                });
+                $escolhidos = array_slice($candidatos, 0, 2);
+                if (!count($escolhidos)) {
+                    continue;
+                }
+
+                $dados = [
+                    'id_display' => $display->id,
+                    'data' => $dataStr,
+                    'turno' => $turno,
+                    'autor' => Auth::id(),
+                ];
+                for ($i = 1; $i <= 3; $i++) {
+                    $dados['pessoa' . $i] = isset($escolhidos[$i - 1]) ? $escolhidos[$i - 1] : null;
+                }
+                DisplayDesignacao::updateOrCreate(
+                    ['id_display' => $display->id, 'data' => $dataStr, 'turno' => $turno],
+                    $dados
+                );
+                foreach ($escolhidos as $pid) {
+                    $carga[$pid] = ($carga[$pid] ?? 0) + 1;
+                }
+                $criadas++;
+            }
+        }
+
+        return response()->json([
+            'exec' => true,
+            'criadas' => $criadas,
+            'mens' => $criadas > 0
+                ? $criadas . ' célula(s) preenchida(s) automaticamente'
+                : 'Nenhuma célula vazia com disponibilidade registrada',
+        ]);
+    }
+
+    // ========================== helpers ==========================
+
+    /** Publicadores ativos para atribuição */
+    protected function listaPublicadores()
+    {
+        return Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
+            ->orderBy('nome')
+            ->get(['id', 'nome', 'genero']);
+    }
+
+    protected function nomeMes(int $m): string
+    {
+        $meses = [
+            1 => 'JANEIRO', 2 => 'FEVEREIRO', 3 => 'MARÇO', 4 => 'ABRIL',
+            5 => 'MAIO', 6 => 'JUNHO', 7 => 'JULHO', 8 => 'AGOSTO',
+            9 => 'SETEMBRO', 10 => 'OUTUBRO', 11 => 'NOVEMBRO', 12 => 'DEZEMBRO',
+        ];
+        return $meses[$m] ?? '';
+    }
+}

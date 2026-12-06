@@ -43,6 +43,13 @@ use Illuminate\Support\Facades\Mail;
 // ]);
 Route::middleware(['web', TenancyMiddleware::class])->group(function () {
     Auth::routes();
+
+    // ---- Disponibilidade via link pessoal (sem login, token no celular) ----
+    Route::get('/disp/{token}', [\App\Http\Controllers\DisponibilidadePublicaController::class, 'index'])
+        ->where('token', '[a-f0-9]+')->name('disp.index');
+    Route::post('/disp/{token}/toggle', [\App\Http\Controllers\DisponibilidadePublicaController::class, 'toggle'])
+        ->where('token', '[a-f0-9]+')->middleware('throttle:120,1')->name('disp.toggle');
+
     Route::middleware(['tenant.auth'])->group(function () {
         Route::prefix('/ajax')->group(function(){
             Route::post('/desigancao-remove',[designaController::class,'removeDesignacao'])->name('ajax.designacao.remove');
@@ -52,6 +59,10 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
             Route::post('/validar-troca',[designaController::class,'validar_troca'])->name('ajax.validar.troca');
             Route::get('/link-zap',[designaController::class,'link_zap'])->name('ajax.link.zap');
             Route::post('/edit_options',[QoptionsController::class,'edit_options'])->name('ajax.edit_options');
+            // ---- Displays (calendário de pares) ----
+            Route::post('/display-celula',[\App\Http\Controllers\DisplaysController::class,'salvarCelula'])->name('ajax.display.celula');
+            Route::post('/display-dia',[\App\Http\Controllers\DisplaysController::class,'toggleDia'])->name('ajax.display.dia');
+            Route::post('/display-auto',[\App\Http\Controllers\DisplaysController::class,'preencherAuto'])->name('ajax.display.auto');
         });
         Route::prefix('users')->group(function(){
             Route::get('/',[UserController::class,'index'])->name('users.index');
@@ -114,6 +125,11 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
         Route::resource('links-semanas','\App\Http\Controllers\LinksSemanasController',['parameters' => [
             'links-semanas' => 'id'
         ]]);
+        Route::resource('displays','\App\Http\Controllers\DisplaysController',['parameters' => [
+            'displays' => 'id'
+        ]]);
+        Route::get('displays/{id}/calendario',[\App\Http\Controllers\DisplaysController::class,'calendario'])->where('id','[0-9]+')->name('displays.calendario');
+        Route::get('disponibilidade',[\App\Http\Controllers\DisponibilidadeController::class,'index'])->name('disponibilidade.index');
         Route::resource('qoptions','\App\Http\Controllers\admin\QoptionsController',['parameters' => [
             'qoptions' => 'id'
         ]]);
