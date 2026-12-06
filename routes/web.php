@@ -49,6 +49,10 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
         ->where('token', '[a-f0-9]+')->name('disp.index');
     Route::post('/disp/{token}/toggle', [\App\Http\Controllers\DisponibilidadePublicaController::class, 'toggle'])
         ->where('token', '[a-f0-9]+')->middleware('throttle:120,1')->name('disp.toggle');
+    Route::post('/disp/{token}/recorrencia', [\App\Http\Controllers\DisponibilidadePublicaController::class, 'salvarRecorrencia'])
+        ->where('token', '[a-f0-9]+')->middleware('throttle:60,1')->name('disp.recorrencia.salvar');
+    Route::post('/disp/{token}/recorrencia/{id}/remover', [\App\Http\Controllers\DisponibilidadePublicaController::class, 'removerRecorrencia'])
+        ->where(['token' => '[a-f0-9]+', 'id' => '[0-9]+'])->middleware('throttle:60,1')->name('disp.recorrencia.remover');
 
     Route::middleware(['tenant.auth'])->group(function () {
         Route::prefix('/ajax')->group(function(){
@@ -131,6 +135,8 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
         ]]);
         Route::get('displays/{id}/calendario',[\App\Http\Controllers\DisplaysController::class,'calendario'])->where('id','[0-9]+')->name('displays.calendario');
         Route::get('disponibilidade',[\App\Http\Controllers\DisponibilidadeController::class,'index'])->name('disponibilidade.index');
+        Route::post('disponibilidade/recorrencia',[\App\Http\Controllers\DisponibilidadeController::class,'salvarRecorrencia'])->name('disponibilidade.recorrencia.salvar');
+        Route::post('disponibilidade/recorrencia/{id}/remover',[\App\Http\Controllers\DisponibilidadeController::class,'removerRecorrencia'])->where('id','[0-9]+')->name('disponibilidade.recorrencia.remover');
         Route::resource('qoptions','\App\Http\Controllers\admin\QoptionsController',['parameters' => [
             'qoptions' => 'id'
         ]]);

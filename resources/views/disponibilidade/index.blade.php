@@ -15,6 +15,12 @@
 @stop
 
 @section('content')
+@if (session('mens'))
+<div class="alert alert-{{ session('exec', true) ? 'success' : 'danger' }} alert-dismissible fade show" role="alert">
+    {{ session('mens') }}
+    <button type="button" class="close" data-dismiss="alert" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+</div>
+@endif
 {{-- Cobertura: quem já marcou por display/mês --}}
 <div class="card card-primary">
     <div class="card-header">
@@ -92,6 +98,104 @@
         @endif
     </div>
 </div>
+
+{{-- Disponibilidade recorrente do display selecionado --}}
+@if ($display)
+<div class="card card-warning">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-redo"></i> Disponibilidade recorrente — {{ $display->nome }}</h3>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-2">
+            Padrões fixos (ex.: <strong>2 sábados/mês, 11 às 13h</strong>). O botão
+            <strong>Preencher automático</strong> do calendário reserva as datas do mês
+            e escala o par junto na mesma célula.
+        </p>
+
+        @if (count($recorrencias))
+        <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="thead-light">
+                    <tr>
+                        <th>Publicador</th>
+                        <th>Parceiro (junto)</th>
+                        <th>Dia</th>
+                        <th>Turno</th>
+                        <th class="text-center">Vezes/mês</th>
+                        <th class="text-center" style="width:70px">Ação</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($recorrencias as $r)
+                    <tr>
+                        <td><strong>{{ $r['dono'] }}</strong></td>
+                        <td>{{ $r['parceiro'] ?: '—' }}</td>
+                        <td>{{ $diasSemana[$r['dia']] ?? '?' }}</td>
+                        <td>{{ $r['turno'] }}</td>
+                        <td class="text-center">{{ $r['por_mes'] }}×</td>
+                        <td class="text-center">
+                            <form method="POST"
+                                  action="{{ route('disponibilidade.recorrencia.remover', ['id' => $r['id']]) }}"
+                                  onsubmit="return confirm('Remover esta recorrência?')">
+                                @csrf
+                                <button class="btn btn-outline-danger btn-xs" title="Remover">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @else
+        <p class="text-muted small">Nenhuma recorrência cadastrada para este display.</p>
+        @endif
+
+        <form method="POST" action="{{ route('disponibilidade.recorrencia.salvar') }}" class="form-inline flex-wrap">
+            @csrf
+            <input type="hidden" name="mes" value="{{ $mes }}">
+            <input type="hidden" name="id_display" value="{{ $display->id }}">
+
+            <select name="id_publicador" class="form-control form-control-sm mr-1 mb-1" required>
+                <option value="">Publicador...</option>
+                @foreach ($publicadores as $p)
+                <option value="{{ $p->id }}">{{ $p->nome }}</option>
+                @endforeach
+            </select>
+
+            <select name="id_parceiro" class="form-control form-control-sm mr-1 mb-1">
+                <option value="">Parceiro (opcional)</option>
+                @foreach ($publicadores as $p)
+                <option value="{{ $p->id }}">{{ $p->nome }}</option>
+                @endforeach
+            </select>
+
+            <select name="dia_semana" class="form-control form-control-sm mr-1 mb-1" required>
+                @foreach ($diasSemana as $num => $nomeDia)
+                <option value="{{ $num }}">{{ $nomeDia }}</option>
+                @endforeach
+            </select>
+
+            <select name="turno" class="form-control form-control-sm mr-1 mb-1" required>
+                @foreach ($display->turnos() as $t)
+                <option value="{{ $t['label'] }}">{{ $t['label'] }}</option>
+                @endforeach
+            </select>
+
+            <select name="por_mes" class="form-control form-control-sm mr-1 mb-1" required>
+                @for ($q = 1; $q <= 5; $q++)
+                <option value="{{ $q }}">{{ $q }}×/mês</option>
+                @endfor
+            </select>
+
+            <button class="btn btn-warning btn-sm mb-1">
+                <i class="fas fa-plus"></i> Adicionar
+            </button>
+        </form>
+    </div>
+</div>
+@endif
 
 {{-- Links pessoais --}}
 <div class="card card-success">

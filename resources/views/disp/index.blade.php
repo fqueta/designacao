@@ -156,6 +156,41 @@
         }
         #toast.mostra { opacity: .96; }
         .erro { color: #c62828; font-weight: 700; }
+
+        /* Flash */
+        .ok-aviso { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
+        .erro-aviso { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
+
+        /* Disponibilidade recorrente */
+        .rec-card {
+            margin: 12px 10px 6px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,.08);
+            padding: 12px;
+        }
+        .rec-card h2 { font-size: .95rem; margin: 0 0 3px; color: #1b4a80; }
+        .rec-sub { font-size: .78rem; color: #5f6b7a; margin: 0 0 10px; line-height: 1.35; }
+        .rec-lista { list-style: none; padding: 0; margin: 0 0 10px; }
+        .rec-lista li { border-bottom: 1px solid #eef2f7; padding: 7px 0; font-size: .84rem; line-height: 1.4; }
+        .rec-x {
+            border: 0; background: #ffebee; color: #c62828;
+            border-radius: 50%; width: 26px; height: 26px;
+            font-weight: 700; font-size: 1rem; cursor: pointer;
+            float: right; line-height: 1;
+        }
+        .rec-vazio { font-size: .82rem; color: #7a8694; margin: 0 0 10px; }
+        .rec-form label { display: block; font-size: .78rem; font-weight: 600; color: #33475b; margin: 8px 0 2px; }
+        .rec-form select {
+            width: 100%; padding: 9px 8px; border: 1px solid #c3ced8;
+            border-radius: 6px; font-size: .9rem; background: #fff; color: #1a1a1a;
+        }
+        .rec-form button {
+            width: 100%; margin-top: 12px; padding: 11px; border: 0;
+            border-radius: 6px; background: #2e7d32; color: #fff;
+            font-weight: 700; font-size: .92rem;
+        }
+        .rec-form button:active { transform: scale(.98); }
     </style>
 </head>
 <body>
@@ -180,6 +215,10 @@
     </a>
     @endforeach
 </div>
+@endif
+
+@if (session('mens'))
+<div class="aviso {{ session('exec', true) ? 'ok-aviso' : 'erro-aviso' }}">{{ session('mens') }}</div>
 @endif
 
 @if (!$display)
@@ -237,6 +276,91 @@
             }
         @endphp
         Você marcou <span id="qtd">{{ $qtdAtual }}</span> período(s) em {{ $nomeMes }}
+    </div>
+
+    {{-- Disponibilidade recorrente --}}
+    @php
+        $turnosMap = [];
+        foreach ($displays as $dd) {
+            $turnosMap[$dd->id] = $dd->labelsTurnos();
+        }
+    @endphp
+    <div class="rec-card">
+        <h2>Disponibilidade recorrente</h2>
+        <p class="rec-sub">
+            Para padrões fixos, ex.: <strong>2 sábados por mês</strong> no turno das 11 às 13h.
+            O parceiro (opcional) é escalado junto na mesma célula.
+        </p>
+
+        @if (count($recorrencias))
+        <ul class="rec-lista">
+            @foreach ($recorrencias as $r)
+            <li>
+                @if ($r['sou_dono'])
+                <form method="POST"
+                      action="{{ route('disp.recorrencia.remover', ['token' => $token, 'id' => $r['id']]) }}"
+                      onsubmit="return confirm('Remover esta recorrência?')">
+                    @csrf
+                    <button type="submit" class="rec-x" title="Remover">&times;</button>
+                </form>
+                @endif
+                <strong>{{ $r['display'] }}</strong> — {{ $r['dia'] }}, {{ $r['turno'] }}
+                — <strong>{{ $r['por_mes'] }}×/mês</strong>
+                @if ($r['parceiro'])
+                    · com <strong>{{ $r['parceiro'] }}</strong>
+                @endif
+                @if (!$r['sou_dono'])
+                    <br><em>Você é parceiro(a) na recorrência de {{ $r['dono'] }}.</em>
+                @endif
+            </li>
+            @endforeach
+        </ul>
+        @else
+        <p class="rec-vazio">Nenhuma recorrência cadastrada.</p>
+        @endif
+
+        <form method="POST" action="{{ route('disp.recorrencia.salvar', ['token' => $token]) }}" class="rec-form">
+            @csrf
+            <input type="hidden" name="mes" value="{{ $mes }}">
+
+            <label for="rec-display">Display</label>
+            <select name="id_display" id="rec-display">
+                @foreach ($displays as $dd)
+                <option value="{{ $dd->id }}" {{ $display && $display->id === $dd->id ? 'selected' : '' }}>
+                    {{ $dd->nome }}@if ($dd->local) — {{ $dd->local }}@endif
+                </option>
+                @endforeach
+            </select>
+
+            <label for="rec-dia">Dia da semana</label>
+            <select name="dia_semana" id="rec-dia">
+                @foreach (\App\Models\DisplayRecorrencia::diasSemana() as $num => $nomeDia)
+                <option value="{{ $num }}">{{ $nomeDia }}</option>
+                @endforeach
+            </select>
+
+            <label for="rec-turno">Turno</label>
+            <select name="turno" id="rec-turno"></select>
+
+            <label for="rec-qtd">Vezes por mês</label>
+            <select name="por_mes" id="rec-qtd">
+                @for ($q = 1; $q <= 5; $q++)
+                <option value="{{ $q }}">{{ $q }}×</option>
+                @endfor
+            </select>
+
+            <label for="rec-parceiro">Parceiro (opcional — escalado junto)</label>
+            <select name="id_parceiro" id="rec-parceiro">
+                <option value="">— sozinho(a) —</option>
+                @foreach ($publicadores as $p)
+                    @if ((int)$p->id !== (int)$pub->id)
+                    <option value="{{ $p->id }}">{{ $p->nome }}</option>
+                    @endif
+                @endforeach
+            </select>
+
+            <button type="submit">Salvar recorrência</button>
+        </form>
     </div>
 @endif
 
@@ -300,6 +424,27 @@ function atualizaContador() {
     var el = document.getElementById('qtd');
     if (!el) return;
     el.textContent = document.querySelectorAll('.cel.marcado').length;
+}
+
+/* Turnos do formulário de recorrência mudam conforme o display */
+var TURNOS = @json($turnosMap);
+function preencheTurnosRec() {
+    var d = document.getElementById('rec-display');
+    var sel = document.getElementById('rec-turno');
+    if (!d || !sel) return;
+    var labels = TURNOS[d.value] || [];
+    sel.innerHTML = '';
+    for (var i = 0; i < labels.length; i++) {
+        var o = document.createElement('option');
+        o.value = labels[i];
+        o.textContent = labels[i];
+        sel.appendChild(o);
+    }
+}
+var recDisplay = document.getElementById('rec-display');
+if (recDisplay) {
+    recDisplay.addEventListener('change', preencheTurnosRec);
+    preencheTurnosRec();
 }
 </script>
 </body>

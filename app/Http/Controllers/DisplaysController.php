@@ -6,6 +6,7 @@ use App\Models\Display;
 use App\Models\DisplayDesignacao;
 use App\Models\DisplayDia;
 use App\Models\DisplayDisponibilidade;
+use App\Models\DisplayRecorrencia;
 use App\Models\Publicador;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -487,12 +488,158 @@ class DisplaysController extends Controller
             }
         }
 
+        // ---------- Fase 2: disponibilidades recorrentes ----------
+        // Ex.: "Fernando + Patrícia, 2 sábados/mês, 11 às 13h" → reserva
+        // as datas do mês e atribui o par junto (sempre juntos na célula).
+        $recCriadas = 0;
+        $regrasRec = DisplayRecorrencia::ativas()
+            ->where('id_display', $display->id)->get();
+
+        if ($regrasRec->count()) {
+            // Recarrega as células (a fase 1 pode ter criado algumas)
+            $celulas = DisplayDesignacao::where('id_display', $display->id)
+                ->whereBetween('data', [$inicio, $fim])->get()->keyBy(function ($d) {
+                    return $d->data->format('Y-m-d') . '|' . $d->turno;
+                });
+
+            // Agrupa regras equivalentes (mesmo dia/turno/membros) para não
+            // preencher em dobro quando dono e parceiro cadastram a mesma regra.
+            $grupos = [];
+            foreach ($regrasRec as $r) {
+                if (!in_array($r->turno, $turnos, true)) {
+                    continue;
+                }
+                $membros = array_values(array_filter($r->membrosIds(), function ($pid) use ($listaAtivos) {
+                    return isset($listaAtivos[$pid]);
+                }));
+                if (!count($membros)) {
+                    continue;
+                }
+                $ordenados = $membros;
+                sort($ordenados);
+                $chave = $r->dia_semana . '|' . $r->turno . '|' . implode(',', $ordenados);
+                if (!isset($grupos[$chave])) {
+                    $grupos[$chave] = [
+                        'dia_semana' => (int)$r->dia_semana,
+                        'turno' => $r->turno,
+                        'membros' => $membros, // dono primeiro
+                        'por_mes' => 0,
+                    ];
+                }
+                $grupos[$chave]['por_mes'] = max($grupos[$chave]['por_mes'], (int)$r->por_mes);
+            }
+
+            foreach ($grupos as $g) {
+                // datas candidatas do dia da semana no mês (fora dos bloqueados)
+                $candidatas = [];
+                for ($dia = 1; $dia <= $diasNoMes; $dia++) {
+                    $dataStr = sprintf('%04d-%02d-%02d', $ano, $m, $dia);
+                    if (isset($diasBloq[$dataStr])) {
+                        continue;
+                    }
+                    if ((int)date('w', strtotime($dataStr)) !== $g['dia_semana']) {
+                        continue;
+                    }
+                    $candidatas[] = $dataStr;
+                }
+                if (!count($candidatas)) {
+                    continue;
+                }
+
+                // Quota já cumprida no mês? (célula com algum membro)
+                $jaFeitas = 0;
+                $datasOcupadas = [];
+                foreach ($celulas as $cel) {
+                    if ($cel->turno !== $g['turno']) {
+                        continue;
+                    }
+                    $dataCel = $cel->data->format('Y-m-d');
+                    if ((int)date('w', strtotime($dataCel)) !== $g['dia_semana']) {
+                        continue;
+                    }
+                    if (count(array_intersect($g['membros'], $cel->pessoasIds()))) {
+                        $jaFeitas++;
+                        $datasOcupadas[$dataCel] = true;
+                    }
+                }
+                $falta = $g['por_mes'] - $jaFeitas;
+                if ($falta <= 0) {
+                    continue;
+                }
+
+                $livres = array_values(array_diff($candidatas, array_keys($datasOcupadas)));
+                if (!count($livres)) {
+                    continue;
+                }
+                $n = count($livres);
+                $qtd = min($falta, $n);
+
+                // Ordem: espalhada pelo mês (ex.: 1º e último sábado); o
+                // restante fica como reserva caso alguma data não caiba.
+                $ordem = [];
+                for ($i = 0; $i < $qtd; $i++) {
+                    $idx = $qtd === 1 ? intdiv($n, 2) : (int)round($i * ($n - 1) / ($qtd - 1));
+                    $ordem[$idx] = true;
+                }
+                $ordemFinal = array_keys($ordem);
+                for ($i = 0; $i < $n; $i++) {
+                    if (!in_array($i, $ordemFinal, true)) {
+                        $ordemFinal[] = $i;
+                    }
+                }
+
+                $feitas = 0;
+                foreach ($ordemFinal as $idx) {
+                    if ($feitas >= $falta) {
+                        break;
+                    }
+                    $dataStr = $livres[$idx];
+                    $chaveCel = $dataStr . '|' . $g['turno'];
+                    $desig = $celulas[$chaveCel] ?? null;
+                    $atuais = $desig ? $desig->pessoasIds() : [];
+                    $pessoas = array_values(array_unique(array_merge($atuais, $g['membros'])));
+                    if (count($pessoas) > 3) {
+                        continue; // não cabe o par junto nesta célula
+                    }
+
+                    $dados = [
+                        'id_display' => $display->id,
+                        'data' => $dataStr,
+                        'turno' => $g['turno'],
+                        'autor' => Auth::id(),
+                    ];
+                    for ($i = 1; $i <= 3; $i++) {
+                        $dados['pessoa' . $i] = isset($pessoas[$i - 1]) ? $pessoas[$i - 1] : null;
+                    }
+                    $celulas[$chaveCel] = DisplayDesignacao::updateOrCreate(
+                        ['id_display' => $display->id, 'data' => $dataStr, 'turno' => $g['turno']],
+                        $dados
+                    );
+                    $recCriadas++;
+                    $feitas++;
+                }
+            }
+        }
+
+        $partes = [];
+        if ($criadas > 0) {
+            $partes[] = $criadas . ' célula(s) por disponibilidade';
+        }
+        if ($recCriadas > 0) {
+            $partes[] = $recCriadas . ' por recorrência';
+        }
+
+        $mens = 'Nenhuma célula vazia com disponibilidade registrada';
+        if (count($partes)) {
+            $mens = implode(' + ', $partes) . ' preenchida(s) automaticamente';
+        } elseif ($regrasRec->count() > 0) {
+            $mens = 'Nenhuma célula nova (recorrências do mês já cumpridas)';
+        }
+
         return response()->json([
             'exec' => true,
-            'criadas' => $criadas,
-            'mens' => $criadas > 0
-                ? $criadas . ' célula(s) preenchida(s) automaticamente'
-                : 'Nenhuma célula vazia com disponibilidade registrada',
+            'criadas' => $criadas + $recCriadas,
+            'mens' => $mens,
         ]);
     }
 

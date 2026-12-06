@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Display;
 use App\Models\DisplayDisponibilidade;
+use App\Models\DisplayRecorrencia;
 use App\Models\Publicador;
 use Illuminate\Http\Request;
 
@@ -56,10 +57,45 @@ class DisponibilidadePublicaController extends Controller
         $displayId = (int)$request->input('display', optional($displays->first())->id);
         $display = $displays->firstWhere('id', $displayId) ?: $displays->first();
 
+        // Publicadores ativos (para escolher o parceiro da recorrência)
+        $publicadores = Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('ativo', '=', 's')
+            ->orderBy('nome')
+            ->get(['id', 'nome']);
+        $nomes = $publicadores->pluck('nome', 'id');
+
+        // Recorrências do publicador (como dono ou parceiro)
+        $recorrencias = [];
+        foreach (DisplayRecorrencia::ativas()
+            ->where(function ($q) use ($pub) {
+                $q->where('id_publicador', $pub->id)->orWhere('id_parceiro', $pub->id);
+            })
+            ->orderBy('id_display')->orderBy('dia_semana')->orderBy('turno')
+            ->get() as $r) {
+            $d = $displays->firstWhere('id', $r->id_display);
+            if (!$d) {
+                continue; // display inativo/excluído
+            }
+            $recorrencias[] = [
+                'id' => $r->id,
+                'id_display' => $r->id_display,
+                'display' => $d->nome,
+                'dia' => DisplayRecorrencia::diasSemana()[$r->dia_semana] ?? '?',
+                'turno' => $r->turno,
+                'por_mes' => $r->por_mes,
+                'sou_dono' => (int)$r->id_publicador === (int)$pub->id,
+                'dono' => $nomes[$r->id_publicador] ?? '?',
+                'parceiro' => $r->id_parceiro ? ($nomes[$r->id_parceiro] ?? '?') : null,
+            ];
+        }
+
         return view('disp.index', [
             'pub' => $pub,
             'displays' => $displays,
             'display' => $display,
+            'publicadores' => $publicadores,
+            'recorrencias' => $recorrencias,
             'mes' => $mes,
             'ano' => $ano,
             'm' => $m,
@@ -112,6 +148,74 @@ class DisponibilidadePublicaController extends Controller
             'turno' => $turno,
         ]);
         return response()->json(['exec' => true, 'marcado' => true, 'mens' => 'Marcado!']);
+    }
+
+    /**
+     * POST /disp/{token}/recorrencia — publicador cria/atualiza uma
+     * disponibilidade recorrente ("2 sábados/mês, 11 às 13h").
+     */
+    public function salvarRecorrencia($token, Request $request)
+    {
+        $pub = $this->porToken($token);
+
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'id_parceiro' => ['nullable', 'integer'],
+            'dia_semana' => ['required', 'integer', 'between:0,6'],
+            'turno' => ['required', 'string', 'max:100'],
+            'por_mes' => ['required', 'integer', 'between:1,5'],
+        ]);
+
+        $display = Display::find($request->input('id_display'));
+        if (!$display || $display->ativo !== 's') {
+            return back()->with(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+        if (!in_array($request->input('turno'), $display->labelsTurnos(), true)) {
+            return back()->with(['exec' => false, 'mens' => 'Turno inválido']);
+        }
+
+        $parceiro = $request->input('id_parceiro') ? (int)$request->input('id_parceiro') : null;
+        if ($parceiro === (int)$pub->id) {
+            $parceiro = null;
+        }
+        if ($parceiro && !Publicador::whereKey($parceiro)
+            ->where('excluido', 'n')->where('deletado', 'n')->exists()) {
+            return back()->with(['exec' => false, 'mens' => 'Parceiro não encontrado']);
+        }
+
+        DisplayRecorrencia::updateOrCreate(
+            [
+                'id_display' => $display->id,
+                'id_publicador' => $pub->id,
+                'id_parceiro' => $parceiro,
+                'dia_semana' => (int)$request->input('dia_semana'),
+                'turno' => $request->input('turno'),
+            ],
+            [
+                'por_mes' => (int)$request->input('por_mes'),
+                'ativo' => 's',
+            ]
+        );
+
+        return back()->with(['exec' => true, 'mens' => 'Disponibilidade recorrente salva!']);
+    }
+
+    /**
+     * POST /disp/{token}/recorrencia/{id}/remover — remove uma recorrência
+     * (só o dono; o parceiro apenas visualiza).
+     */
+    public function removerRecorrencia($token, $id)
+    {
+        $pub = $this->porToken($token);
+        $rec = DisplayRecorrencia::find($id);
+        if (!$rec) {
+            return back()->with(['exec' => false, 'mens' => 'Recorrência não encontrada']);
+        }
+        if ((int)$rec->id_publicador !== (int)$pub->id) {
+            abort(403, 'Somente o dono pode remover a recorrência.');
+        }
+        $rec->delete();
+        return back()->with(['exec' => true, 'mens' => 'Recorrência removida']);
     }
 
     /** Dias do mês com semana e domingo */
