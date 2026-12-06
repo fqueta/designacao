@@ -27,6 +27,14 @@ class DisponibilidadePublicaController extends Controller
         return $pub;
     }
 
+    /** Elegível para o arranjo: participa, ativo (Liberar) e não inativo */
+    protected function elegivel(Publicador $pub): bool
+    {
+        return ($pub->disp_participa ?? 's') === 's'
+            && ($pub->ativo ?? 's') === 's'
+            && ($pub->inativo ?? 'n') === 'n';
+    }
+
     /**
      * GET /disp/{token}?mes=YYYY-MM
      */
@@ -60,6 +68,7 @@ class DisponibilidadePublicaController extends Controller
         // Publicadores ativos e qualificados (para escolher o parceiro da recorrência)
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
             ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')
@@ -97,7 +106,7 @@ class DisponibilidadePublicaController extends Controller
             'display' => $display,
             'publicadores' => $publicadores,
             'recorrencias' => $recorrencias,
-            'participa' => ($pub->disp_participa ?? 's') === 's',
+            'participa' => $this->elegivel($pub),
             'mes' => $mes,
             'ano' => $ano,
             'm' => $m,
@@ -117,7 +126,7 @@ class DisponibilidadePublicaController extends Controller
     {
         $pub = $this->porToken($token);
 
-        if (($pub->disp_participa ?? 's') !== 's') {
+        if (!$this->elegivel($pub)) {
             return response()->json([
                 'exec' => false,
                 'mens' => 'Você não está na lista de participantes dos displays. Fale com o coordenador.',
@@ -167,7 +176,7 @@ class DisponibilidadePublicaController extends Controller
     {
         $pub = $this->porToken($token);
 
-        if (($pub->disp_participa ?? 's') !== 's') {
+        if (!$this->elegivel($pub)) {
             return back()->with([
                 'exec' => false,
                 'mens' => 'Você não está na lista de participantes dos displays. Fale com o coordenador.',

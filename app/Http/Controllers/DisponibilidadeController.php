@@ -30,6 +30,7 @@ class DisponibilidadeController extends Controller
         // Publicadores ativos com link pessoal
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
             ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')

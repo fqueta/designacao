@@ -49,9 +49,16 @@ class DisplaysController extends Controller
 
         $busca = trim((string)$request->input('q', ''));
 
-        $base = Publicador::where('excluido', '=', 'n')->where('deletado', '=', 'n');
+        // Só quem pode de fato entrar no arranjo: ativo (Liberar = Sim)
+        // e não inativo. Inativos/desativados nem aparecem no painel.
+        $base = Publicador::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
+            ->where('ativo', '=', 's');
+
         $total = (clone $base)->count();
         $participam = (clone $base)->where('disp_participa', '=', 's')->count();
+        $totalGeral = Publicador::where('excluido', '=', 'n')->where('deletado', '=', 'n')->count();
 
         $query = (clone $base);
         if ($busca !== '') {
@@ -64,6 +71,7 @@ class DisplaysController extends Controller
             'busca' => $busca,
             'total' => $total,
             'participam' => $participam,
+            'ocultos' => max(0, $totalGeral - $total),
             'titulo' => 'Participantes dos Displays',
         ]);
     }
@@ -79,9 +87,14 @@ class DisplaysController extends Controller
 
         $pub = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
+            ->where('ativo', '=', 's')
             ->find($request->input('id'));
         if (!$pub) {
-            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado']);
+            return response()->json([
+                'exec' => false,
+                'mens' => 'Publicador inativo, desativado ou não encontrado — não entra no arranjo dos displays',
+            ]);
         }
 
         $pub->disp_participa = $request->input('participar');
@@ -96,7 +109,7 @@ class DisplaysController extends Controller
         ]);
     }
 
-    /** POST displays/participantes-todos — marca/desmarca todos */
+    /** POST displays/participantes-todos — marca/desmarca todos os elegíveis */
     public function participantesTodos(Request $request)
     {
         $this->authorize('update', $this->routa);
@@ -104,6 +117,8 @@ class DisplaysController extends Controller
 
         $n = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
+            ->where('inativo', '=', 'n')
+            ->where('ativo', '=', 's')
             ->update(['disp_participa' => $request->input('participar')]);
 
         return back()->with([
@@ -380,9 +395,10 @@ class DisplaysController extends Controller
 
         $brutos = array_values(array_filter(array_map('intval', (array)$request->input('pessoas', []))));
         $ids = array_slice(array_unique($brutos), 0, 3);
-        // Só publicadores existentes, liberados e qualificados para os
-        // displays, preservando a ordem escolhida (evita célula "#id")
+        // Só publicadores existentes, ativos, liberados e qualificados para
+        // os displays, preservando a ordem escolhida (evita célula "#id")
         $existentes = Publicador::whereIn('id', $ids)
+            ->where('inativo', '=', 'n')
             ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->pluck('id')->all();

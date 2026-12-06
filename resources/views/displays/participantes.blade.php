@@ -30,7 +30,7 @@
         <h3 class="card-title"><i class="fas fa-user-check"></i> Quem pode participar do arranjo dos displays</h3>
         <div class="card-tools">
             <form method="POST" action="{{ route('displays.participantes.todos') }}" class="d-inline"
-                  onsubmit="return confirm('Liberar TODOS os publicadores para os displays?');">
+                  onsubmit="return confirm('Liberar TODOS os publicadores ativos para os displays?');">
                 @csrf
                 <input type="hidden" name="participar" value="s">
                 <button class="btn btn-success btn-sm">
@@ -38,7 +38,7 @@
                 </button>
             </form>
             <form method="POST" action="{{ route('displays.participantes.todos') }}" class="d-inline"
-                  onsubmit="return confirm('Retirar TODOS os publicadores dos displays? Eles deixarão de aparecer nas listas e no preenchimento automático.');">
+                  onsubmit="return confirm('Retirar TODOS os publicadores ativos dos displays? Eles deixarão de aparecer nas listas e no preenchimento automático.');">
                 @csrf
                 <input type="hidden" name="participar" value="n">
                 <button class="btn btn-outline-danger btn-sm">
@@ -48,12 +48,23 @@
         </div>
     </div>
     <div class="card-body">
-        <p class="text-muted small mb-3">
-            Quem estiver <strong>fora</strong> da lista <strong>não</strong> aparece nas listas de atribuição do
-            calendário, <strong>não</strong> entra no preenchimento automático (inclusive recorrências),
-            <strong>não</strong> recebe link de disponibilidade e, se abrir o link antigo, vê o calendário
-            somente para leitura. Já atribuído em alguma célula? Ao salvar a célula ele será removido.
+        <p class="text-muted small mb-2">
+            Só aparecem aqui publicadores <strong>ativos</strong> e <strong>liberados</strong>
+            (Liberar = Sim). Quem está <strong>inativo</strong> ou <strong>sem acesso</strong> não entra no
+            arranjo e não é listado. Quem estiver <strong>fora</strong> da lista (interruptor desligado)
+            <strong>não</strong> aparece nas listas de atribuição do calendário, <strong>não</strong> entra no
+            preenchimento automático (inclusive recorrências), <strong>não</strong> recebe link de
+            disponibilidade e, se abrir o link antigo, vê o calendário somente para leitura. Já atribuído em
+            alguma célula? Ao salvar a célula ele será removido.
         </p>
+
+        @if (($ocultos ?? 0) > 0)
+        <div class="alert alert-light border small py-2 mb-3">
+            <i class="fas fa-eye-slash text-muted"></i>
+            <strong>{{ $ocultos }}</strong> cadastro(s) <strong>inativo(s) ou sem acesso</strong>
+            não aparecem nesta tela.
+        </div>
+        @endif
 
         <div class="row mb-3">
             <div class="col-md-6">
