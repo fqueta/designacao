@@ -116,7 +116,7 @@
 
 {{-- Modal de atribuição da célula --}}
 <div class="modal fade" id="modal-celula" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title" id="cel-titulo">Atribuir pessoas</h5>
@@ -128,11 +128,11 @@
                     <span id="cel-disp-lista" class="ml-1"></span>
                 </div>
 
-                <div class="form-row">
+                <div class="form-row align-items-end">
                     @for ($i = 1; $i <= 3; $i++)
-                    <div class="form-group col-md-4">
-                        <label><strong>Pessoa {{ $i }}</strong>{{ $i === 3 ? ' <small class="text-muted">(opcional)</small>' : '' }}</label>
-                        <select id="pessoa{{ $i }}" class="form-control select2">
+                    <div class="form-group col-md-4 mb-2 mb-md-0">
+                        <label for="pessoa{{ $i }}"><strong>Pessoa {{ $i }}</strong>@if ($i === 3) <small class="text-muted">(opcional)</small>@endif</label>
+                        <select id="pessoa{{ $i }}" class="form-control">
                             <option value="">— vazio —</option>
                             @foreach ($lista as $p)
                             <option value="{{ $p->id }}">{{ $p->nome }}</option>
@@ -250,6 +250,20 @@
 
     /* Indicador de carregando */
     .carregando { opacity: .6; pointer-events: none; }
+
+    /* Modal de atribuição da célula */
+    #modal-celula .modal-header { padding: .75rem 1.1rem; }
+    #modal-celula .modal-title { font-size: 1.05rem; font-weight: 600; }
+    #modal-celula .modal-body { padding: 1rem 1.1rem; }
+    #modal-celula .modal-footer { padding: .65rem 1.1rem; }
+    #modal-celula label { display: block; font-size: .9rem; margin-bottom: .3rem; }
+    #cel-disponiveis {
+        background: #f2faf5;
+        border: 1px solid #d4ecdd;
+        border-radius: .35rem;
+        padding: .5rem .75rem;
+        font-size: .9rem;
+    }
 
     @media print {
         .content-header, .main-header, .main-sidebar, .content-wrapper > .content-header,
