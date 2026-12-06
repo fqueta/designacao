@@ -49,19 +49,20 @@
     </div>
     <div class="card-body">
         <p class="text-muted small mb-2">
-            Só aparecem aqui publicadores <strong>ativos</strong> e <strong>liberados</strong>
-            (Liberar = Sim). Quem está <strong>inativo</strong> ou <strong>sem acesso</strong> não entra no
-            arranjo e não é listado. Quem estiver <strong>fora</strong> da lista (interruptor desligado)
-            <strong>não</strong> aparece nas listas de atribuição do calendário, <strong>não</strong> entra no
-            preenchimento automático (inclusive recorrências), <strong>não</strong> recebe link de
-            disponibilidade e, se abrir o link antigo, vê o calendário somente para leitura. Já atribuído em
-            alguma célula? Ao salvar a célula ele será removido.
+            A trava do arranjo é o interruptor <strong>Participa</strong>. Quem estiver com ele
+            desligado <strong>não</strong> aparece nas listas de atribuição do calendário,
+            <strong>não</strong> entra no preenchimento automático (inclusive recorrências), <strong>não</strong>
+            recebe link de disponibilidade e, se abrir o link antigo, vê o calendário somente para leitura.
+            Já atribuído em alguma célula? Ao salvar a célula ele será removido.
+            Publicadores <strong>inativos</strong> não aparecem na lista; o selo
+            <span class="badge badge-secondary">sem acesso</span> apenas indica que o cadastro está com
+            <strong>Liberar = Não</strong> (acesso ao sistema) e não impede o arranjo.
         </p>
 
         @if (($ocultos ?? 0) > 0)
         <div class="alert alert-light border small py-2 mb-3">
             <i class="fas fa-eye-slash text-muted"></i>
-            <strong>{{ $ocultos }}</strong> cadastro(s) <strong>inativo(s) ou sem acesso</strong>
+            <strong>{{ $ocultos }}</strong> cadastro(s) <strong>inativo(s)</strong>
             não aparecem nesta tela.
         </div>
         @endif
@@ -117,7 +118,7 @@
                             <span class="badge badge-success">Ativo</span>
                             @endif
                             @if ($p->ativo !== 's')
-                            <span class="badge badge-secondary" title="Liberar = Não">sem acesso</span>
+                            <span class="badge badge-secondary" title="Liberar = Não (apenas acesso ao sistema)">sem acesso</span>
                             @endif
                         </td>
                         <td class="text-center">

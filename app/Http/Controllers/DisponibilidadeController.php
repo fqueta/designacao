@@ -29,11 +29,10 @@ class DisponibilidadeController extends Controller
 
         $displays = Display::where('ativo', 's')->orderBy('nome')->get();
 
-        // Publicadores ativos com link pessoal
+        // Publicadores não inativos que participam do arranjo (com link pessoal)
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get();
@@ -241,11 +240,10 @@ class DisponibilidadeController extends Controller
             ->whereBetween('data', [$iniOrigem, $fimOrigem])
             ->get();
 
-        // Só gera para quem hoje é elegível ao arranjo
+        // Só gera para quem é elegível ao arranjo (trava = disp_participa)
         $elegiveis = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->pluck('id')->flip();
 

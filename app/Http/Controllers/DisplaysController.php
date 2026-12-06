@@ -49,12 +49,12 @@ class DisplaysController extends Controller
 
         $busca = trim((string)$request->input('q', ''));
 
-        // Só quem pode de fato entrar no arranjo: ativo (Liberar = Sim)
-        // e não inativo. Inativos/desativados nem aparecem no painel.
+        // A trava do arranjo é o interruptor "Participa" (disp_participa).
+        // "Liberar" (ativo) é só acesso ao sistema; aqui só ficam de fora
+        // os inativos.
         $base = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
-            ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's');
+            ->where('inativo', '=', 'n');
 
         $total = (clone $base)->count();
         $participam = (clone $base)->where('disp_participa', '=', 's')->count();
@@ -88,12 +88,11 @@ class DisplaysController extends Controller
         $pub = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->find($request->input('id'));
         if (!$pub) {
             return response()->json([
                 'exec' => false,
-                'mens' => 'Publicador inativo, desativado ou não encontrado — não entra no arranjo dos displays',
+                'mens' => 'Publicador inativo ou não encontrado — não entra no arranjo dos displays',
             ]);
         }
 
@@ -118,7 +117,6 @@ class DisplaysController extends Controller
         $n = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->update(['disp_participa' => $request->input('participar')]);
 
         return back()->with([
@@ -395,16 +393,15 @@ class DisplaysController extends Controller
 
         $brutos = array_values(array_filter(array_map('intval', (array)$request->input('pessoas', []))));
         $ids = array_slice(array_unique($brutos), 0, 3);
-        // Só publicadores existentes, ativos, liberados e qualificados para
-        // os displays, preservando a ordem escolhida (evita célula "#id")
+        // Só publicadores existentes, não inativos e qualificados para os
+        // displays, preservando a ordem escolhida (evita célula "#id")
         $existentes = Publicador::whereIn('id', $ids)
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->pluck('id')->all();
         $ids = array_values(array_intersect($ids, $existentes));
         if (count($brutos) && !count($ids)) {
-            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado, desativado ou fora da lista de participantes dos displays']);
+            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado, inativo ou fora da lista de participantes dos displays']);
         }
 
         $dados = [
@@ -747,13 +744,12 @@ class DisplaysController extends Controller
 
     // ========================== helpers ==========================
 
-    /** Publicadores ativos e liberados para atribuição */
+    /** Publicadores não inativos e marcados como participantes dos displays */
     protected function listaPublicadores()
     {
         return Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get(['id', 'nome', 'genero']);

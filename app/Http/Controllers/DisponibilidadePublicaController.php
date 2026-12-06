@@ -27,11 +27,10 @@ class DisponibilidadePublicaController extends Controller
         return $pub;
     }
 
-    /** Elegível para o arranjo: participa, ativo (Liberar) e não inativo */
+    /** Elegível para o arranjo: participa (trava) e não inativo */
     protected function elegivel(Publicador $pub): bool
     {
         return ($pub->disp_participa ?? 's') === 's'
-            && ($pub->ativo ?? 's') === 's'
             && ($pub->inativo ?? 'n') === 'n';
     }
 
@@ -65,11 +64,10 @@ class DisponibilidadePublicaController extends Controller
         $displayId = (int)$request->input('display', optional($displays->first())->id);
         $display = $displays->firstWhere('id', $displayId) ?: $displays->first();
 
-        // Publicadores ativos e qualificados (para escolher o parceiro da recorrência)
+        // Publicadores qualificados (para escolher o parceiro da recorrência)
         $publicadores = Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
-            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get(['id', 'nome']);
