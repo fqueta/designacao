@@ -13,6 +13,7 @@ use App\Services\LinkSemanaResolver;
 use App\Qlib\Qlib;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use PhpParser\Node\Stmt\TryCatch;
 
@@ -219,6 +220,10 @@ class designaController extends Controller
      * @return array $ret
      */
     public function list_participants($id_designacao, $tipo,$post_type, $sessao=false, $data_ref=null, $resumido=false) {
+        //Designação desativada (Liberar=Não) não oferece participantes
+        if(!self::tagAtiva($id_designacao)){
+            return ['exec'=>false,'desativada'=>true,'dp'=>[],'data'=>[]];
+        }
         //Listar dados da parte
         $dp = Tag::where('id', $id_designacao)->get();
         // Normaliza tipo cedo para a chave do cache
@@ -789,7 +794,8 @@ class designaController extends Controller
             ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>20,'tempo'=>'','obs'=>''],
             ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>22,'tempo'=>'','obs'=>''],
             ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>23,'tempo'=>'','obs'=>''],
-            ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>24,'tempo'=>'','obs'=>''],
+            ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>29,'tempo'=>'','obs'=>''],
+            ['sessao'=>'final','tema'=>'','numero'=>'0','id_designacao'=>30,'tempo'=>'','obs'=>''],
         ];
 
         try {
@@ -798,6 +804,22 @@ class designaController extends Controller
             if(is_array($config)){
                 foreach ($config as $k => $data) {
                     if($type=='inic_fim'){
+                        //Ajuste partes mecânicas: substitui Palco (24) por Responsável pelo Audio (29).
+                        //Se a semana já tinha Palco, converte para 29 (mantém designado) ou remove duplicada se 29 já existir.
+                        //Respeita desativação: se 29 estiver desativada, apenas remove eventual duplicada sem converter.
+                        try {
+                            $tem24 = designation::where('data','=',$data)->where('post_type','=','meio-semana')->where('id_designacao','=',24)->first();
+                            if($tem24){
+                                $tem29 = designation::where('data','=',$data)->where('post_type','=','meio-semana')->where('id_designacao','=',29)->first();
+                                if(!$tem29 && self::tagAtiva(29)){
+                                    $tem24->update(['id_designacao'=>29,'sessao'=>'final']);
+                                }elseif($tem24 && $tem29){
+                                    $tem24->delete();
+                                }
+                            }
+                        } catch (\Throwable $e) {
+                            //mantém fluxo normal mesmo se ajuste falhar
+                        }
                         //partes que não são da apostila do mes
                         foreach ($arr_inicio as $ki => $vp) {
                             $vp['data'] = $data;
@@ -834,7 +856,9 @@ class designaController extends Controller
                             continue;
                         }
                         // dd($data,$link);
+                        Log::info('add_designacao: link encontrado', ['data' => $data, 'link' => $link]);
                         $arr_partes = (new VmpController)->gera_api($link,$data);
+                        Log::info('add_designacao: gera_api retornou', ['data' => $data, 'exec' => @$arr_partes['exec'], 'total' => @$arr_partes['total'], 'tem_partes' => isset($arr_partes['partes'])]);
                         // dd($arr_partes);
                         if(is_array($arr_partes) && isset($arr_partes['partes']) && is_array($arr_partes['partes'])){
                             foreach ($arr_sessoes as $ks => $vs) {
@@ -888,7 +912,9 @@ class designaController extends Controller
                 }
 
             }
-            $ret['exec'] = true;
+            if (empty($ret['mens'])) {
+                $ret['exec'] = true;
+            }
         } catch (\Throwable $th) {
             //throw $th;
             $ret['exec'] = false;
@@ -897,12 +923,46 @@ class designaController extends Controller
         return $ret;
     }
     /**
+     * Verifica se uma designação (tag) está ativa (Liberar=Sim).
+     * Respeita desativação em todos os fluxos (modal, auto, sincronização).
+     * @param int $id id da tag
+     * @return bool
+     */
+    public static function tagAtiva($id){
+        static $cache = [];
+        $id = (int)$id;
+        if($id <= 0){
+            return false;
+        }
+        if(isset($cache[$id])){
+            return $cache[$id];
+        }
+        try {
+            $t = Tag::where('id','=',$id)->first();
+            $ok = $t && (@$t['ativo']==='s') && (@$t['excluido']!=='s') && (@$t['deletado']!=='s');
+            //compat: se colunas excluido/deletado vierem null, considera ativa quando ativo=s
+            if($t && @$t['ativo']==='s' && !isset($t['excluido']) && !isset($t['deletado'])){
+                $ok = true;
+            }
+            $cache[$id] = (bool)$ok;
+            return $cache[$id];
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+    /**
      * Metodo para inserir uma parte
      * @param Array $dados
      * @return boolean true | false
      */
     public function inserir_parte($dados,$type='jw') {
         $ret['exec'] = false;
+        //Não insere/atualiza designação desativada (Liberar=Não em Listas do sistema)
+        if(isset($dados['id_designacao']) && !self::tagAtiva((int)$dados['id_designacao'])){
+            $ret['desativada'] = true;
+            $ret['mens'] = 'Designação desativada';
+            return $ret;
+        }
         //id padrão da designação de ajudante
         $id_ajudante = Qlib::qoption('id_ajudante')?Qlib::qoption('id_ajudante') : 28;
         if($type=='jw'){
@@ -1074,6 +1134,11 @@ class designaController extends Controller
                         $ret['avisos'][] = $data . ': parte sem tipo de designação';
                         continue;
                     }
+                    if(!self::tagAtiva((int)$parte->id_designacao)){
+                        $ret['puladas']++;
+                        $ret['avisos'][] = $data . ': ' . $this->nomeParte($parte->id_designacao) . ' desativada (Liberar=Não em Listas do sistema)';
+                        continue;
+                    }
                     $lista = $this->list_participants($parte->id_designacao, 'id_designado', $post_type, false, $data, true);
                     $cands = isset($lista['data']) && is_array($lista['data']) ? $lista['data'] : [];
                     $escolhido = $this->primeiroLivre($cands, $usados);
@@ -1207,6 +1272,13 @@ class designaController extends Controller
         return ['discurso', 'indicador de auditorio', 'indicador externo', 'palco'];
     }
     /**
+     * Nomes das partes de som/vídeo cujo Nome=Ajudante viram Meio/Fim de semana na tela.
+     * @return array<string>
+     */
+    public static function nomesSomVideo(){
+        return ['responsavel pelo audio', 'responsavel pelo video'];
+    }
+    /**
      * Normaliza nome p/ comparação (minúsculo + sem acento).
      */
     protected static function normalizaNomeParte($nome){
@@ -1251,6 +1323,39 @@ class designaController extends Controller
      */
     public static function parteSemAjudante($id_designacao){
         return in_array((int)$id_designacao, self::idsSemAjudante(), true);
+    }
+    /**
+     * IDs das partes de som/vídeo (Audio id 29, Vídeo id 30).
+     * Resolve por nome para não depender do ID numérico.
+     * @return array<int>
+     */
+    public static function idsSomVideo(){
+        static $cache = null;
+        if(is_array($cache)){
+            return $cache;
+        }
+        $ids = [];
+        try {
+            $alvos = self::nomesSomVideo();
+            $rows = Tag::select('id', 'nome')->get();
+            foreach($rows as $r){
+                $nid = (int)(is_array($r) ? @$r['id'] : @$r->id);
+                $nnome = is_array($r) ? @$r['nome'] : @$r->nome;
+                if($nid > 0 && in_array(self::normalizaNomeParte($nnome), $alvos, true) && !in_array($nid, $ids, true)){
+                    $ids[] = $nid;
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+        $cache = $ids;
+        return $cache;
+    }
+    /**
+     * Verifica se a parte é som/vídeo (labels Meio/Fim de semana na tela).
+     * @param int|string $id_designacao
+     */
+    public static function isSomVideo($id_designacao){
+        return in_array((int)$id_designacao, self::idsSomVideo(), true);
     }
     /**
      * Sincroniza data_ultima/token_ultima dos designados (igual ao save manual).

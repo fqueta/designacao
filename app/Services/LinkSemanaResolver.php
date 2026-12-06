@@ -6,18 +6,20 @@ use App\Models\LinkSemana;
 use App\Qlib\Qlib;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
- * Resolve o link WOL de uma semana, gravando em links_semanas de forma automática.
+ * Resolve o link de uma semana para sincronizar com o JW, gravando em links_semanas de forma automática.
  *
  * Estratégia:
- *  1. Se já existe link /d/ em links_semanas para a data, usa ele (manual tem prioridade;
+ *  1. Se já existe link em links_semanas para a data, usa ele (manual tem prioridade;
  *     links /meetings/ antigos são ignorados e regravados).
  *  2. Se a data é passada, não tenta descobrir (retorna o que houver no banco).
- *  3. Se é hoje/futura, descobre o link do artigo /d/r5/lp-t/{docId} raspando a página
- *     da apostila mensal na biblioteca WOL, valida e salva via updateOrCreate.
+ *  3. Se é hoje/futura, descobre o link raspando primeiro a biblioteca WOL (wol.jw.org);
+ *     se o WOL não tiver a semana ainda (ex.: meses futuros), tenta como fallback o
+ *     site jw.org (www.jw.org/pt/biblioteca/jw-apostila-do-mes/...).
  *     O formato /meetings/{ano}/{semana} NÃO é usado: ele abre uma página de índice
  *     que o VmpController não consegue extrair partes.
  */
@@ -30,13 +32,15 @@ class LinkSemanaResolver
             return null;
         }
 
-        // 1) Banco primeiro — só links /d/ valem como cache (manual tem prioridade)
+        // 1) Banco primeiro — qualquer link salvo vale como cache (manual tem prioridade)
         try {
             $saved = LinkSemana::where('data', $data)->value('link');
         } catch (\Throwable $e) {
+            Log::warning('LinkSemanaResolver: erro ao consultar LinkSemana', ['erro' => $e->getMessage()]);
             $saved = Qlib::buscaValorDb0('links_semanas', 'data', $data, 'link');
         }
-        if (!empty($saved) && str_contains($saved, '/wol/d/')) {
+        if (!empty($saved)) {
+            Log::info('LinkSemanaResolver: link encontrado no banco', ['saved' => $saved, 'data' => $data]);
             return $saved;
         }
 
@@ -45,13 +49,13 @@ class LinkSemanaResolver
             return (!empty($saved) ? $saved : null) ?: (Qlib::link_programacao_woljw($data) ?: null);
         }
 
-        // 3) Descobre o /d/ na biblioteca WOL + valida + salva
+        // 3) Descobre o link — tenta WOL primeiro, depois jw.org como fallback
         $found = self::discoverViaLibrary($data);
         if ($found && self::validate($found)) {
             try {
                 LinkSemana::updateOrCreate(['data' => $data], ['link' => $found]);
             } catch (\Throwable $e) {
-                Log::warning('LinkSemanaResolver: falha ao salvar link automático', [
+                Log::warning('LinkSemanaResolver: falha ao salvar link automático (WOL)', [
                     'data' => $data, 'link' => $found, 'erro' => $e->getMessage(),
                 ]);
             }
@@ -60,6 +64,23 @@ class LinkSemanaResolver
 
         if (!$found) {
             Log::warning('LinkSemanaResolver: semana não encontrada na biblioteca WOL', ['data' => $data]);
+        }
+
+        // Fallback: tenta o site jw.org quando o WOL ainda não publicou a semana
+        $foundJW = self::discoverViaJWOrg($data);
+        if ($foundJW && self::validate($foundJW)) {
+            try {
+                LinkSemana::updateOrCreate(['data' => $data], ['link' => $foundJW]);
+            } catch (\Throwable $e) {
+                Log::warning('LinkSemanaResolver: falha ao salvar link automático (jw.org)', [
+                    'data' => $data, 'link' => $foundJW, 'erro' => $e->getMessage(),
+                ]);
+            }
+            return $foundJW;
+        }
+
+        if (!$foundJW) {
+            Log::warning('LinkSemanaResolver: semana não encontrada no jw.org', ['data' => $data]);
         }
 
         return null;
@@ -205,11 +226,20 @@ class LinkSemanaResolver
     protected static function http(): Client
     {
         return new Client([
-            'timeout' => 20,
-            'connect_timeout' => 10,
+            'timeout' => 30,
+            'connect_timeout' => 15,
             'headers' => [
-                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
-                'Accept-Language' => 'pt-BR,pt;q=0.9',
+                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language' => 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+                'Accept-Encoding' => 'gzip, deflate, br',
+                'Connection' => 'keep-alive',
+                'Upgrade-Insecure-Requests' => '1',
+                'Sec-Fetch-Dest' => 'document',
+                'Sec-Fetch-Mode' => 'navigate',
+                'Sec-Fetch-Site' => 'none',
+                'Sec-Fetch-User' => '?1',
+                'Cache-Control' => 'max-age=0',
             ],
             'allow_redirects' => true,
             'http_errors' => false,
@@ -221,6 +251,13 @@ class LinkSemanaResolver
      */
     protected static function validate(string $url): bool
     {
+        // jw.org: protegido por AWS WAF (requisição PHP recebe 202/desafio).
+        // Valida via Puppeteer — o HTML fica em cache e é reaproveitado
+        // depois pelo VmpController::gera_api (evita baixar 2x).
+        if (str_contains($url, 'jw.org') && !str_contains($url, 'wol.jw.org')) {
+            return JwFetcher::fetch($url) !== null;
+        }
+
         try {
             $response = self::http()->get($url);
             if ($response->getStatusCode() !== 200) {
@@ -240,5 +277,108 @@ class LinkSemanaResolver
             ]);
             return false;
         }
+    }
+
+    /**
+     * Raspa a página mensal da apostila no jw.org e retorna o link da semana.
+     * URL exemplo: https://www.jw.org/pt/biblioteca/jw-apostila-do-mes/janeiro-fevereiro-2027-mwb/
+     */
+    public static function discoverViaJWOrg(string $data): ?string
+    {
+        $ts = strtotime($data);
+        if (!$ts) {
+            return null;
+        }
+        $ano = (int) date('Y', $ts);
+        $mes = (int) date('n', $ts);
+
+        // O jw.org organiza por bimestre: janeiro-fevereiro, março-abrir, etc.
+        $bimestre = (int) ceil($mes / 2);
+        $mesInicio = ($bimestre - 1) * 2 + 1;
+        $mesFim = $mesInicio + 1;
+
+        $slugInicio = self::monthSlug($mesInicio);
+        $slugFim = self::monthSlug($mesFim);
+        if (!$slugInicio || !$slugFim) {
+            return null;
+        }
+
+        $url = "https://www.jw.org/pt/biblioteca/jw-apostila-do-mes/{$slugInicio}-{$slugFim}-{$ano}-mwb/";
+
+        try {
+            Log::info('LinkSemanaResolver: tentando jw.org', ['url' => $url, 'data' => $data]);
+
+            // O jw.org tem AWS WAF que bloqueia requisições PHP — usa Puppeteer
+            // (headless Chrome) para executar o desafio e obter o HTML real.
+            $html = JwFetcher::fetch($url);
+
+            if (!$html) {
+                Log::warning('LinkSemanaResolver: jw.org não retornou HTML válido (Puppeteer)', ['url' => $url]);
+                return null;
+            }
+
+            $crawler = new Crawler($html, $url);
+
+            $achados = $crawler->filter('a')->each(function (Crawler $node) use ($data, $ano) {
+                $href = $node->attr('href');
+                if (!$href) {
+                    return null;
+                }
+                $texto = trim($node->text());
+                // Procura por links do tipo "4-10 de janeiro" (texto do <h2> no jw.org)
+                if (!preg_match('/^\d{1,2}[-–]\d{1,2}\s+de\s+[a-zãõçéêíû]+(\s+de\s+\d{4})?$/u', $texto)) {
+                    return null;
+                }
+                $segunda = self::parseWeekTextJWOrg($texto, $ano);
+                Log::info('LinkSemanaResolver: jw.org link encontrado', ['texto' => $texto, 'segunda' => $segunda, 'data' => $data, 'href' => $href]);
+                if ($segunda === $data) {
+                    return $href;
+                }
+                return null;
+            });
+
+            $filtrados = array_filter($achados);
+            Log::info('LinkSemanaResolver: jw.org links filtrados', ['total' => count($filtrados)]);
+
+            foreach ($filtrados as $link) {
+                if (str_starts_with($link, 'http')) {
+                    return $link;
+                }
+                return 'https://www.jw.org' . $link;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('LinkSemanaResolver: erro ao raspar jw.org', [
+                'url' => $url, 'erro' => $e->getMessage(),
+            ]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Extrai a segunda-feira de um texto do jw.org tipo:
+     * "4-10 de janeiro" (apenas a data, sem prefixo)
+     * Também aceita com ano: "4-10 de janeiro de 2027"
+     */
+    public static function parseWeekTextJWOrg(string $texto, int $anoRef): ?string
+    {
+        $t = mb_strtolower(trim($texto), 'UTF-8');
+        $t = str_replace(['–', '—', '−'], '-', $t);
+        $t = (string) preg_replace('/\s+/', ' ', $t);
+
+        // Formato real do jw.org: "4-10 de janeiro" ou "4-10 de janeiro de 2027"
+        if (!preg_match('/^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+de\s+([a-zãõçéêíû]+)(?:\s+de\s+(\d{4}))?/u', $t, $m)) {
+            return null;
+        }
+
+        $dia = (int) $m[1];
+        $mesNum = self::monthNumber($m[3]);
+        $ano = isset($m[4]) && $m[4] !== '' ? (int) $m[4] : $anoRef;
+
+        if (!$mesNum || !checkdate($mesNum, $dia, $ano)) {
+            return null;
+        }
+
+        return sprintf('%04d-%02d-%02d', $ano, $mesNum, $dia);
     }
 }

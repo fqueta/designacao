@@ -161,7 +161,7 @@ class ApostilaController extends Controller
         if($text){
             $texto = trim(@explode('.',$text)[1]);
             if($texto){
-                $dp = Tag::where('nome','=',$texto)->get();
+                $dp = Tag::where('nome','=',$texto)->where('ativo','=','s')->where('excluido','=','n')->where('deletado','=','n')->get();
                 if($dp->count() > 0){
                     $idp = $dp[0]['id'];
                 }

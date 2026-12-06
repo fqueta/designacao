@@ -21,31 +21,26 @@
     $label_semana = isset($config['label_semana']) ? $config['label_semana'] : 'Semana:';
 @endphp
 @section('content')
-<div class="row mt-0 pt-0 table-responsive">
-    <table class="w-100">
-        <thead class="mt-0 pt-0">
-            <tr>
-                <th>
-                    <div class="col-12 text-center d-none d-print-block ">
-                        @php
-                            $post_type = request()->segment(1);
-                            if($post_type == 'fim-semana'){
-                                $tit = 'fim';
-                            }else{
-                                $tit = 'meio';
-                            }
-                        @endphp
-                        <h3> {{__('Programação da Reunião de '.$tit.' de semana')}} </h3>
-                    </div>
-                </th>
-            </tr>
-        </thead>
+<div class="row mt-0 pt-0 table-responsive programa-print-wrap">
+    <div class="col-12 text-center d-none d-print-block">
+        @php
+            $post_type = request()->segment(1);
+            if($post_type == 'fim-semana'){
+                $tit = 'fim';
+            }else{
+                $tit = 'meio';
+            }
+        @endphp
+        <h3> {{__('Programação da Reunião de '.$tit.' de semana')}} </h3>
+    </div>
+    <table class="w-100 programa-print">
         <tbody>
             <tr>
                 <td>
                     @if(is_array($programa))
                         @foreach ($programa as $d_semana=>$semana)
                             @if(is_array($sessoes))
+                            <div class="semana-print">
                                 @php
                                     $assembleia = false;
                                     $congresso = false;
@@ -115,6 +110,7 @@
                                         @endif
                                     @endif
                                 @endforeach
+                            </div>
                             @endif
                         @endforeach
                     @endif
@@ -128,6 +124,52 @@
 
 @section('css')
     @include('qlib.csslib')
+    <style>
+        /* ===== Impressão do programa: semana inteira na mesma folha ===== */
+        @media print {
+            .programa-print-wrap {
+                overflow: visible !important;
+            }
+            /* Título sai do thead (navegador repetia em toda página) */
+            table.programa-print thead {
+                display: table-row-group;
+            }
+            /* Semana nunca parte no meio de duas folhas */
+            table.programa-print .semana-print {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            table.programa-print .semana-print .card {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            table.programa-print tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            /* Compacta espaços entre as partes */
+            table.programa-print .card {
+                margin-bottom: 3px !important;
+            }
+            table.programa-print .card-header {
+                padding: 2px 8px !important;
+            }
+            table.programa-print .card-body {
+                padding: 0 6px 2px !important;
+            }
+            table.programa-print .table {
+                margin-bottom: 2px !important;
+            }
+            table.programa-print .table td,
+            table.programa-print .table th {
+                padding: 1px 4px !important;
+            }
+            table.programa-print .col-12 {
+                padding-left: 4px;
+                padding-right: 4px;
+            }
+        }
+    </style>
 @stop
 
 @section('js')

@@ -3,6 +3,7 @@
     @php
         $name = 'des2['.$v1.'][partes][' . $k_sessao . '][' . $ordem . ']';
         $token = !empty($designacao['token']) ? $designacao['token'] : uniqid();
+        $ehSomVideo = \App\Http\Controllers\admin\designaController::isSomVideo(@$designacao['id_designacao']);
     @endphp
     {{-- {{dd($designacao,$name)}} --}}
     <div class="row">
@@ -30,7 +31,7 @@
             ])
         </div>
         <div class="col-md-5">
-            <label>Nome</label>
+            <label class="lbl-nome">{{ $ehSomVideo ? 'Meio de semana' : 'Nome' }}</label>
             {{-- <input type="text" class="form-control" value="{{@$designacao['config']['nome_designado']}}" name="{{$name.'[nome_designado]'}}" id=""> --}}
             @include('programa.select_participantes',[
                 'arr' => $arr_participantes,
@@ -47,7 +48,7 @@
         <div class="row w-100 mr-0 ml-0">
             @if($k_sessao!='tesouros' && $k_sessao!='inicio' && $k_sessao!='vida' && !\App\Http\Controllers\admin\designaController::parteSemAjudante(@$designacao['id_designacao']))
                 <div class="col-md-4 d-ajudante">
-                        <label>Ajudante</label>
+                        <label class="lbl-ajudante">{{ $ehSomVideo ? 'Fim de semana' : 'Ajudante' }}</label>
                         @include('programa.select_participantes',[
                             'arr' => $arr_participantes,
                             'name' => $name.'[id_ajudante]',

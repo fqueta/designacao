@@ -878,18 +878,22 @@ function getAjax(config,funCall,funError){
             }
         });
     }
+    console.log('getAjax: url=', config.url, 'type=', config.type, 'data=', JSON.stringify(config.data));
     $.ajax({
         type: config.type,
         url: config.url,
         data: config.data,
         dataType: config.dataType,
         beforeSend: function(){
+            console.log('getAjax: beforeSend - requisição sendo enviada');
             $('#preload').fadeIn();
         },
         success: function (data) {
+            console.log('getAjax: SUCCESS', JSON.stringify(data).substring(0, 200));
             funCall(data);
         },
         error: function (data) {
+            console.log('getAjax: ERROR', data.status, data.responseText ? data.responseText.substring(0, 200) : 'sem resposta');
             $('#preload').fadeOut("fast");
             if(data.errors){
                 funError(data.errors);
@@ -2219,9 +2223,9 @@ function add_designation(dt){
 }
 function add_designation2(data,sessao){
     if(data && sessao){
-        let tli = document.getElementById(data+'_inicio_0');
+        let tli = document.getElementById(data+'_template_tplordem') || document.getElementById(data+'_inicio_0');
         if (!tli) {
-            console.error('Template element not found: ' + data + '_inicio_0');
+            console.error('Template element not found: ' + data + '_template_tplordem');
             return;
         }
         var tem = tli.cloneNode(true);
@@ -2232,7 +2236,7 @@ function add_designation2(data,sessao){
             var id = 0;
         }
         var atr_li=tem.getAttribute('id');
-        atr_li = atr_li.replaceAll('inicio_0', sessao+'_'+id);
+        atr_li = atr_li.replaceAll('template_tplordem', sessao+'_'+id).replaceAll('inicio_0', sessao+'_'+id);
         // atr_li = atr_li.replaceAll('[0]', '['+id+']');
         var tok = uniqid();
         tem.setAttribute('id',atr_li);
@@ -2250,8 +2254,8 @@ function add_designation2(data,sessao){
         tem.querySelector('button.btn-block').setAttribute('onclick','remove_designation("'+n_id+'")');
         seloc.append(tem);
         let new_li = document.getElementById(atr_li).innerHTML;
-        new_li = new_li.replaceAll('inicio', sessao);
-        new_li = new_li.replaceAll('_0_', '_'+id+'_');
+        new_li = new_li.replaceAll('template', sessao).replaceAll('inicio', sessao);
+        new_li = new_li.replaceAll('tplordem', id).replaceAll('_0_', '_'+id+'_');
         document.getElementById(atr_li).innerHTML = new_li.replaceAll('[0]', '['+id+']');
         document.getElementById(atr_li).querySelector('[inp="token"]').value = tok;
         document.getElementById(atr_li).querySelector('select').setAttribute('data-token',tok);
@@ -2319,6 +2323,22 @@ function selec_desig(obj){
                 $aj.show();
             }
         }
+        // Som/vídeo: Nome vira "Meio de semana" e Ajudante vira "Fim de semana"
+        try {
+            var ehSomVideo = ['responsavel pelo audio', 'responsavel pelo video'].indexOf(norm) !== -1;
+            var $li2 = $(obj).closest('li');
+            if(!$li2.length){
+                $li2 = $('[data-token="'+token+'"]');
+            }
+            var $lblNome = $li2.find('.lbl-nome').first();
+            var $lblAjud = $li2.find('.lbl-ajudante').first();
+            if($lblNome.length){
+                $lblNome.text(ehSomVideo ? 'Meio de semana' : 'Nome');
+            }
+            if($lblAjud.length){
+                $lblAjud.text(ehSomVideo ? 'Fim de semana' : 'Ajudante');
+            }
+        } catch(e2){ console.log(e2); }
     } catch(e){ console.log(e); }
 }
 function select_parcipante(obj){
@@ -2360,7 +2380,7 @@ function select_parcipante(obj){
         }
     },function(res){
         $('#preload').fadeOut("fast");
-        var tm1 = '<div class="table-responsive"><table id="table-{id_m}" class="table table-hover table-des"><thead><tr><th>#</th><th>Nome</th><th>Ultima desta</th><th>Ultima de outra</th></tr></thead><tbody>{tr}<tbody></table></div>';
+        var tm1 = '<div class="table-responsive"><table id="table-{id_m}" class="table table-hover table-des"><thead><tr><th>#</th><th>Nome</th><th>Ultima desta</th><th>Ultima de outra</th></tr></thead><tbody>{tr}</tbody></table></div>';
         var tm2 = '<tr>'+
                         '<td>{radio}</td>'+
                         '<td>{nome}</td>'+
@@ -2373,8 +2393,18 @@ function select_parcipante(obj){
             // console.log(res.dp[0].nome);
             if(parte=res.dp[0].nome){
                 var ajudante=parte;
-                if(tipo=='id_ajudante'){
-                    ajudante='Ajudante de '+parte;
+                try {
+                    var normParte = (parte || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+                    var ehSomVideo = ['responsavel pelo audio', 'responsavel pelo video'].indexOf(normParte) !== -1;
+                    if(ehSomVideo){
+                        ajudante = parte + (tipo=='id_ajudante' ? ' (fim de semana)' : ' (meio de semana)');
+                    }else if(tipo=='id_ajudante'){
+                        ajudante='Ajudante de '+parte;
+                    }
+                } catch(e2){
+                    if(tipo=='id_ajudante'){
+                        ajudante='Ajudante de '+parte;
+                    }
                 }
                 $('#'+id_m+' .modal-title').html('<b>'+ajudante+'</b> '+data_extensso);
             }
@@ -2524,7 +2554,9 @@ function avisosParticipante(el){
 }
 function sinc_partes_jw(obj,type){
     var data = obj.getAttribute('data-semanas');
+    console.log('sinc_partes_jw: data=', data, 'type=', type, 'typeof data=', typeof data);
     if(typeof data =='string'){
+        console.log('sinc_partes_jw: chamando getAjax...');
         getAjax({
             url:'/ajax/sinc-partes-jw',
             type: 'POST',
@@ -2536,15 +2568,22 @@ function sinc_partes_jw(obj,type){
             }
         },function(res){
             $('#preload').fadeOut("fast");
-            $('.mes').html(res.mens);
             if(res.exec){
+                if(res.mens){
+                    lib_formatMensagem('.mens',res.mens,'success');
+                }
                 location.reload();
                 // $('[data-li_id="'+id+'"]').remove();
 
+            } else {
+                // Exibe mensagem de erro/aviso visual (ex.: sem link JW para a data)
+                var msg = res.mens || 'Falha ao sincronizar partes com o JW.';
+                lib_formatMensagem('.mens',msg,'danger',6000);
             }
         },function(err){
             $('#preload').fadeOut("fast");
             console.log(err);
+            lib_formatMensagem('.mens','Erro ao comunicar com o servidor. Tente novamente.','danger',6000);
         });
     }
 }

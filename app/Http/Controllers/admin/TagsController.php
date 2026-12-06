@@ -87,10 +87,10 @@ class TagsController extends Controller
                 $tag = $tag->paginate($config['limit']);
             }
         }
-        $tag_totais->todos = $fm->count();
-        $tag_totais->esteMes = $fm->whereYear('created_at', '=', $ano)->whereMonth('created_at','=',$mes)->get()->count();
-        $tag_totais->ativos = $fm->where('ativo','=','s')->get()->count();
-        $tag_totais->inativos = $fm->where('ativo','=','n')->get()->count();
+        $tag_totais->todos = (clone $fm)->count();
+        $tag_totais->esteMes = (clone $fm)->whereYear('created_at', '=', $ano)->whereMonth('created_at','=',$mes)->count();
+        $tag_totais->ativos = (clone $fm)->where('ativo','=','s')->count();
+        $tag_totais->inativos = (clone $fm)->where('ativo','=','n')->count();
 
         $ret['tag'] = $tag;
         $ret['tag_totais'] = $tag_totais;

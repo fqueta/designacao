@@ -210,6 +210,20 @@ class tagSeeder extends Seeder
                 'obs'=>'',
                 'config'=>['color'=>'warning','post_type'=>'meio-semana','icon'=>'fa fa-times','t_p'=>'estudante','genero'=>['m','f']]
             ],
+            [
+                'nome'=>'Responsável pelo Audio',
+                'pai'=>1,
+                'ordem'=>29,
+                'obs'=>'',
+                'config'=>['color'=>'warning','post_type'=>'meio-semana','icon'=>'fa fa-times','t_p'=>'mecanica','local'=>'final']
+            ],
+            [
+                'nome'=>'Responsável pelo Vídeo',
+                'pai'=>1,
+                'ordem'=>30,
+                'obs'=>'',
+                'config'=>['color'=>'warning','post_type'=>'meio-semana','icon'=>'fa fa-times','t_p'=>'mecanica','local'=>'final']
+            ],
         ];
 
         foreach ($arr as $key => $value) {

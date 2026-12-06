@@ -114,9 +114,22 @@
                                         @if ($parte['id_designacao']!=28)
 
                                             @php
-                                                $nome = strtoupper(@$participantes[$parte['id_designado']]);
-                                                if($parte['id_ajudante']>0){
-                                                    $nome .= '/ '.strtoupper(@$participantes[$parte['id_ajudante']]);
+                                                $ehSomVideo = \App\Http\Controllers\admin\designaController::isSomVideo(@$parte['id_designacao']);
+                                                if($ehSomVideo){
+                                                    //Nome = meio de semana, Ajudante = fim de semana
+                                                    $p = [];
+                                                    $d1 = strtoupper(@$participantes[$parte['id_designado']]);
+                                                    if(!empty($d1)){ $p[] = $d1.' (meio de semana)'; }
+                                                    if($parte['id_ajudante']>0){
+                                                        $d2 = strtoupper(@$participantes[$parte['id_ajudante']]);
+                                                        if(!empty($d2)){ $p[] = $d2.' (fim de semana)'; }
+                                                    }
+                                                    $nome = implode('/ ', $p);
+                                                }else{
+                                                    $nome = strtoupper(@$participantes[$parte['id_designado']]);
+                                                    if($parte['id_ajudante']>0){
+                                                        $nome .= '/ '.strtoupper(@$participantes[$parte['id_ajudante']]);
+                                                    }
                                                 }
                                             @endphp
 

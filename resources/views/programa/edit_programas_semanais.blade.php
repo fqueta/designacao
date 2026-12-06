@@ -89,8 +89,8 @@
                                             <div style="display: none;" class="d-none designation-template-wrapper">
                                                 <ul id="template-{{$v1}}">
                                                     @php
-                                                        $ordem = 0;
-                                                        $k_sessao = 'inicio';
+                                                        $ordem = 'tplordem';
+                                                        $k_sessao = 'template';
                                                         $name = 'des2['.$v1.'][partes][' . $k_sessao . '][' . $ordem . ']';
                                                         $designacao = ['id' => '', 'id_designacao' => '', 'id_designado' => '', 'id_ajudante' => '', 'numero' => '', 'obs' => '', 'token' => ''];
                                                     @endphp
