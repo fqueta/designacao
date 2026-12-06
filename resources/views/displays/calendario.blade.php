@@ -132,7 +132,7 @@
                     @for ($i = 1; $i <= 3; $i++)
                     <div class="form-group col-md-4 mb-2 mb-md-0">
                         <label for="pessoa{{ $i }}"><strong>Pessoa {{ $i }}</strong>@if ($i === 3) <small class="text-muted">(opcional)</small>@endif</label>
-                        <select id="pessoa{{ $i }}" class="form-control">
+                        <select id="pessoa{{ $i }}" class="form-control pessoa-select">
                             <option value="">— vazio —</option>
                             @foreach ($lista as $p)
                             <option value="{{ $p->id }}">{{ $p->nome }}</option>
@@ -279,6 +279,25 @@
 <script>
 var CEL_ATUAL = null;
 
+/* Selects de pessoa como combobox com busca (Select2) */
+function iniciaSelect2Pessoas() {
+    $('.pessoa-select').each(function () {
+        if (!$(this).hasClass('select2-hidden-accessible')) {
+            $(this).select2({
+                dropdownParent: $('#modal-celula'),
+                width: '100%',
+                allowClear: true,
+                placeholder: 'Buscar publicador...',
+                language: {
+                    noResults: function () { return 'Nenhum publicador encontrado'; },
+                    searching: function () { return 'Buscando...'; }
+                }
+            });
+        }
+    });
+}
+$('#modal-celula').on('shown.bs.modal', iniciaSelect2Pessoas);
+
 /** Abre o modal para atribuir pessoas numa célula */
 function abrirCelula(el) {
     CEL_ATUAL = el;
@@ -302,10 +321,10 @@ function abrirCelula(el) {
         });
         for (var i = 1; i <= 3; i++) {
             var opt = atuais[i - 1] ? ids[atuais[i - 1]] : null;
-            $('#pessoa' + i).val(opt || '');
+            $('#pessoa' + i).val(opt || '').trigger('change');
         }
     } else {
-        $('#pessoa1, #pessoa2, #pessoa3').val('');
+        $('#pessoa1, #pessoa2, #pessoa3').val('').trigger('change');
     }
 
     // Disponíveis (quem marcou nesse dia/turno)
@@ -357,7 +376,7 @@ $('#cel-salvar').on('click', function () {
 /** Limpa a célula */
 $('#cel-limpar').on('click', function () {
     if (!CEL_ATUAL) return;
-    $('#pessoa1, #pessoa2, #pessoa3').val('');
+    $('#pessoa1, #pessoa2, #pessoa3').val('').trigger('change');
     $('#cel-salvar').trigger('click');
 });
 

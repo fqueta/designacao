@@ -380,14 +380,15 @@ class DisplaysController extends Controller
 
         $brutos = array_values(array_filter(array_map('intval', (array)$request->input('pessoas', []))));
         $ids = array_slice(array_unique($brutos), 0, 3);
-        // Só publicadores existentes e qualificados para os displays,
-        // preservando a ordem escolhida (evita célula "#id")
+        // Só publicadores existentes, liberados e qualificados para os
+        // displays, preservando a ordem escolhida (evita célula "#id")
         $existentes = Publicador::whereIn('id', $ids)
+            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->pluck('id')->all();
         $ids = array_values(array_intersect($ids, $existentes));
         if (count($brutos) && !count($ids)) {
-            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado ou fora da lista de participantes dos displays']);
+            return response()->json(['exec' => false, 'mens' => 'Publicador não encontrado, desativado ou fora da lista de participantes dos displays']);
         }
 
         $dados = [
@@ -730,12 +731,13 @@ class DisplaysController extends Controller
 
     // ========================== helpers ==========================
 
-    /** Publicadores ativos para atribuição (somente qualificados p/ displays) */
+    /** Publicadores ativos e liberados para atribuição */
     protected function listaPublicadores()
     {
         return Publicador::where('excluido', '=', 'n')
             ->where('deletado', '=', 'n')
             ->where('inativo', '=', 'n')
+            ->where('ativo', '=', 's')
             ->where('disp_participa', '=', 's')
             ->orderBy('nome')
             ->get(['id', 'nome', 'genero']);
