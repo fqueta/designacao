@@ -66,6 +66,7 @@ Route::middleware(['web', TenancyMiddleware::class])->group(function () {
             // ---- Displays (calendário de pares) ----
             Route::post('/display-celula',[\App\Http\Controllers\DisplaysController::class,'salvarCelula'])->name('ajax.display.celula');
             Route::post('/display-dia',[\App\Http\Controllers\DisplaysController::class,'toggleDia'])->name('ajax.display.dia');
+            Route::post('/display-bloqueio',[\App\Http\Controllers\DisplaysController::class,'toggleBloqueioCelula'])->name('ajax.display.bloqueio');
             Route::post('/display-auto',[\App\Http\Controllers\DisplaysController::class,'preencherAuto'])->name('ajax.display.auto');
         });
         Route::prefix('users')->group(function(){

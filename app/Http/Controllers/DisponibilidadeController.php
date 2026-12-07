@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Display;
+use App\Models\DisplayBloqueio;
 use App\Models\DisplayDesignacao;
 use App\Models\DisplayDia;
 use App\Models\DisplayDisponibilidade;
@@ -248,36 +249,96 @@ class DisponibilidadeController extends Controller
             ->pluck('id')->flip();
 
         $turnos = $display->labelsTurnos();
-        $semAtividades = DisplayDia::where('id_display', $display->id)
+
+        // SEM ATIVIDADES já marcados no mês alvo (dias inteiros + células)
+        $diasSemAlvo = [];
+        foreach (DisplayDia::where('id_display', $display->id)
             ->where('tipo', '=', 'sem_atividades')
-            ->whereBetween('data', [$inicio, $fim])
-            ->pluck('data')
-            ->map(function ($d) { return substr((string)$d, 0, 10); })
-            ->flip();
+            ->whereBetween('data', [$inicio, $fim])->pluck('data') as $d) {
+            $diasSemAlvo[substr((string)$d, 0, 10)] = true;
+        }
+        $bloqAlvo = [];
+        foreach (DisplayBloqueio::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])->get() as $b) {
+            $bloqAlvo[$b->data->format('Y-m-d') . '|' . $b->turno] = true;
+        }
 
         $totalDias = (int)cal_days_in_month(CAL_GREGORIAN, (int)$m, (int)$ano);
         $primeiroDiaSemana = (int)date('w', strtotime($inicio));
 
+        // Mesma data no mês alvo: mesmo dia da semana + ocorrência
+        // (ex.: 1ª quinta → 1ª quinta)
+        $mapearData = function (string $dataOrigem) use ($ano, $m, $totalDias, $primeiroDiaSemana) {
+            $semana = (int)date('w', strtotime($dataOrigem));
+            $ocorrencia = intdiv((int)date('j', strtotime($dataOrigem)) - 1, 7) + 1;
+            $deslocamento = ($semana - $primeiroDiaSemana + 7) % 7;
+            $dia = 1 + $deslocamento + 7 * ($ocorrencia - 1);
+            if ($dia > $totalDias) {
+                return null;
+            }
+            return sprintf('%04d-%02d-%02d', (int)$ano, (int)$m, $dia);
+        };
+
+        // Leva o "SEM ATIVIDADES" (células e dias inteiros) da última planilha
+        $copiadasCel = 0;
+        $copiadosDia = 0;
+        foreach (DisplayBloqueio::where('id_display', $display->id)
+            ->whereBetween('data', [$iniOrigem, $fimOrigem])->get() as $b) {
+            $dataAlvo = $mapearData($b->data->format('Y-m-d'));
+            if (!$dataAlvo || !in_array($b->turno, $turnos, true)) {
+                continue;
+            }
+            $copiadasCel += DisplayBloqueio::insertOrIgnore([[
+                'id_display' => $display->id,
+                'data' => $dataAlvo,
+                'turno' => $b->turno,
+                'tipo' => 'sem_atividades',
+            ]]);
+            $bloqAlvo[$dataAlvo . '|' . $b->turno] = true;
+        }
+        // Dias inteiros: copia só fechamentos recorrentes (mesmo dia da semana
+        // 2+ vezes no mês de origem); feriado isolado (ex.: 25/12) não vira
+        // uma data aleatória no mês seguinte.
+        $diasOrigem = DisplayDia::where('id_display', $display->id)
+            ->where('tipo', '=', 'sem_atividades')
+            ->whereBetween('data', [$iniOrigem, $fimOrigem])->pluck('data');
+        $semPorSemana = [];
+        foreach ($diasOrigem as $d) {
+            $w = (int)date('w', strtotime(substr((string)$d, 0, 10)));
+            $semPorSemana[$w] = ($semPorSemana[$w] ?? 0) + 1;
+        }
+        foreach ($diasOrigem as $d) {
+            $dataOrigem = substr((string)$d, 0, 10);
+            $w = (int)date('w', strtotime($dataOrigem));
+            if (($semPorSemana[$w] ?? 0) < 2) {
+                continue; // feriado isolado
+            }
+            $dataAlvo = $mapearData($dataOrigem);
+            if (!$dataAlvo) {
+                continue;
+            }
+            $copiadosDia += DisplayDia::insertOrIgnore([[
+                'id_display' => $display->id,
+                'data' => $dataAlvo,
+                'tipo' => 'sem_atividades',
+            ]]);
+            $diasSemAlvo[$dataAlvo] = true;
+        }
+
         $alvos = [];
-        $puladasSem = 0;      // data sem atividades no mês alvo
+        $puladasSem = 0;      // data/célula sem atividades no mês alvo
         $puladasEleg = 0;     // pessoa fora do arranjo hoje
         $puladasTurno = 0;    // turno removido da configuração
         $puladasSemana = 0;   // mês alvo não tem a mesma ocorrência do dia
 
         foreach ($designacoes as $desig) {
             $data = $desig->data->format('Y-m-d');
-            $semana = (int)date('w', strtotime($data));
-            $ocorrencia = intdiv((int)date('j', strtotime($data)) - 1, 7) + 1;
-            $deslocamento = ($semana - $primeiroDiaSemana + 7) % 7;
-            $diaAlvo = 1 + $deslocamento + 7 * ($ocorrencia - 1);
-
-            if ($diaAlvo > $totalDias) {
+            $dataAlvo = $mapearData($data);
+            if (!$dataAlvo) {
                 $puladasSemana++;
                 continue;
             }
-
-            $dataAlvo = sprintf('%04d-%02d-%02d', (int)$ano, (int)$m, $diaAlvo);
-            if ($semAtividades->has($dataAlvo)) {
+            if (isset($diasSemAlvo[$dataAlvo]) || isset($bloqAlvo[$dataAlvo . '|' . $desig->turno])) {
                 $puladasSem++;
                 continue;
             }
@@ -331,6 +392,17 @@ class DisponibilidadeController extends Controller
         if ($novas === 0 && $jaExistiam === 0) {
             $mens = 'Nenhuma disponibilidade pôde ser gerada para ' . $request->input('mes') .
                 ' a partir da planilha de ' . $origemMes . '. ' . implode(', ', $detalhes) . '.';
+        }
+
+        $estrutura = [];
+        if ($copiadasCel > 0) {
+            $estrutura[] = $copiadasCel . ' célula(s)';
+        }
+        if ($copiadosDia > 0) {
+            $estrutura[] = $copiadosDia . ' dia(s) inteiro(s)';
+        }
+        if ($estrutura) {
+            $mens .= ' Estrutura SEM ATIVIDADES copiada: ' . implode(' + ', $estrutura) . '.';
         }
 
         return $this->voltarGerar($request, $mens, true, $display);

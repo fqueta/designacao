@@ -103,7 +103,8 @@
                         @foreach ($turnos as $t)
                             @php
                                 $chave = $dia['data'] . '|' . $t['label'];
-                                $desig = $cells[$chave] ?? null;
+                                $bloqCel = isset($bloqueios[$chave]);
+                                $desig = $bloqCel ? null : ($cells[$chave] ?? null);
                                 $rotulo = '';
                                 if ($desig) {
                                     $nomes = [];
@@ -113,6 +114,16 @@
                                     $rotulo = implode(' / ', $nomes);
                                 }
                             @endphp
+                            @if ($bloqCel)
+                            <td class="cel-sem-cel"
+                                data-display="{{ $display->id }}"
+                                data-data="{{ $dia['data'] }}"
+                                data-turno="{{ $t['label'] }}"
+                                title="Clique para liberar este turno"
+                                onclick="toggleBloqueioCelula(this)">
+                                SEM ATIVIDADES
+                            </td>
+                            @else
                             <td class="cel-valor {{ $desig ? 'tem-gente' : '' }}"
                                 data-display="{{ $display->id }}"
                                 data-data="{{ $dia['data'] }}"
@@ -120,6 +131,7 @@
                                 onclick="abrirCelula(this)">
                                 {{ $rotulo !== '' ? $rotulo : '–' }}
                             </td>
+                            @endif
                         @endforeach
                     @endif
                 </tr>
@@ -163,6 +175,9 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-danger mr-auto" id="cel-limpar">
                     <i class="fas fa-eraser"></i> Limpar célula
+                </button>
+                <button type="button" class="btn btn-outline-danger mr-2" id="cel-bloquear">
+                    <i class="fas fa-ban"></i> SEM ATIVIDADES
                 </button>
                 <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary" id="cel-salvar">
@@ -241,6 +256,16 @@
     .linha-sem .cel-dia, .linha-sem .cel-semana { background: #d92525; }
     .linha-sem .cel-dia:hover, .linha-sem .cel-semana:hover { background: #b71c1c; }
 
+    /* Célula avulsa sem atividades (ex.: 13h de terças e sábados) */
+    .cel-sem-cel {
+        background: #d92525;
+        color: #fff;
+        font-weight: bold;
+        letter-spacing: 1px;
+        cursor: pointer;
+    }
+    .cel-sem-cel:hover { background: #b71c1c; }
+
     /* Domingo em dia comum (leve destaque) */
     .linha-dom .cel-valor { background: #f7f9fc; }
 
@@ -315,6 +340,28 @@ function iniciaSelect2Pessoas() {
     });
 }
 $('#modal-celula').on('shown.bs.modal', iniciaSelect2Pessoas);
+
+var URL_BLOQUEIO = '{{ route("ajax.display.bloqueio") }}';
+
+/** Alterna uma célula (dia × turno) como SEM ATIVIDADES */
+function toggleBloqueioCelula(el) {
+    if (!confirm('Remover o SEM ATIVIDADES deste turno?')) return;
+    var $el = $(el);
+    $.post(URL_BLOQUEIO, {
+        _token: '{{ csrf_token() }}',
+        id_display: $el.data('display'),
+        data: $el.data('data'),
+        turno: $el.data('turno')
+    }, function (res) {
+        if (res.exec) {
+            location.reload();
+        } else {
+            alerta(res.mens || 'Erro', 'msg-cel', 'Atenção');
+        }
+    }, 'json').fail(function () {
+        alerta('Falha de conexão', 'msg-cel', 'Erro');
+    });
+}
 
 /** Abre o modal para atribuir pessoas numa célula */
 function abrirCelula(el) {
@@ -396,6 +443,27 @@ $('#cel-limpar').on('click', function () {
     if (!CEL_ATUAL) return;
     $('#pessoa1, #pessoa2, #pessoa3').val('').trigger('change');
     $('#cel-salvar').trigger('click');
+});
+
+/** Fecha a célula atual como SEM ATIVIDADES */
+$('#cel-bloquear').on('click', function () {
+    if (!CEL_ATUAL) return;
+    if (!confirm('Marcar este turno como SEM ATIVIDADES? As pessoas atribuídas serão removidas.')) return;
+    var $el = $(CEL_ATUAL);
+    $.post(URL_BLOQUEIO, {
+        _token: '{{ csrf_token() }}',
+        id_display: $el.data('display'),
+        data: $el.data('data'),
+        turno: $el.data('turno')
+    }, function (res) {
+        if (res.exec) {
+            location.reload();
+        } else {
+            alerta(res.mens || 'Erro', 'msg-cel', 'Atenção');
+        }
+    }, 'json').fail(function () {
+        alerta('Falha de conexão', 'msg-cel', 'Erro');
+    });
 });
 
 /** Alterna o dia como SEM ATIVIDADES */

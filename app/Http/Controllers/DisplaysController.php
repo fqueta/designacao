@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Display;
+use App\Models\DisplayBloqueio;
 use App\Models\DisplayDesignacao;
 use App\Models\DisplayDia;
 use App\Models\DisplayDisponibilidade;
@@ -303,6 +304,13 @@ class DisplaysController extends Controller
             $semAtiv[$dia->data->format('Y-m-d')] = $dia->tipo;
         }
 
+        // Células SEM ATIVIDADES: "Y-m-d|turno" => true
+        $bloqueios = [];
+        foreach (DisplayBloqueio::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])->get() as $b) {
+            $bloqueios[$b->data->format('Y-m-d') . '|' . $b->turno] = true;
+        }
+
         // Nomes das pessoas designadas
         $nomesPessoas = Publicador::whereIn('id', array_unique($idsPessoas))
             ->pluck('nome', 'id');
@@ -354,6 +362,7 @@ class DisplaysController extends Controller
             'calendario' => $calendario,
             'cells' => $cells,
             'semAtiv' => $semAtiv,
+            'bloqueios' => $bloqueios,
             'nomesPessoas' => $nomesPessoas,
             'nomesTodos' => $nomesTodos,
             'dispMap' => $dispMap,
@@ -474,6 +483,46 @@ class DisplaysController extends Controller
     }
 
     /**
+     * Alterna uma célula (dia × turno) como "SEM ATIVIDADES".
+     * POST: id_display, data, turno
+     */
+    public function toggleBloqueioCelula(Request $request)
+    {
+        $this->authorize('update', $this->routa);
+        $request->validate([
+            'id_display' => ['required', 'integer'],
+            'data' => ['required', 'date'],
+            'turno' => ['required', 'string', 'max:100'],
+        ]);
+
+        $display = Display::find($request->input('id_display'));
+        if (!$display) {
+            return response()->json(['exec' => false, 'mens' => 'Display não encontrado']);
+        }
+        if (!in_array($request->input('turno'), $display->labelsTurnos(), true)) {
+            return response()->json(['exec' => false, 'mens' => 'Turno inválido']);
+        }
+
+        $chave = [
+            'id_display' => $display->id,
+            'data' => $request->input('data'),
+            'turno' => $request->input('turno'),
+        ];
+
+        $existe = DisplayBloqueio::where($chave)->first();
+        if ($existe) {
+            $existe->delete();
+            return response()->json(['exec' => true, 'ativado' => false, 'mens' => 'Turno liberado']);
+        }
+
+        DisplayBloqueio::create($chave + ['tipo' => 'sem_atividades']);
+        // Se havia alguém atribuído, a célula fechada deixa de ter designação
+        DisplayDesignacao::where($chave)->delete();
+
+        return response()->json(['exec' => true, 'ativado' => true, 'mens' => 'Turno marcado como SEM ATIVIDADES']);
+    }
+
+    /**
      * Preenche automaticamente as células vazias do mês com base na
      * disponibilidade (2 pessoas por turno, priorizando quem tem menos turnos).
      * POST: id_display, mes (YYYY-MM)
@@ -510,6 +559,13 @@ class DisplaysController extends Controller
                 return $d->format('Y-m-d');
             })->flip()->all();
 
+        // Células SEM ATIVIDADES do mês: "Y-m-d|turno" => true
+        $bloqCel = [];
+        foreach (DisplayBloqueio::where('id_display', $display->id)
+            ->whereBetween('data', [$inicio, $fim])->get() as $b) {
+            $bloqCel[$b->data->format('Y-m-d') . '|' . $b->turno] = true;
+        }
+
         // Células já preenchidas
         $preenchidas = DisplayDesignacao::where('id_display', $display->id)
             ->whereBetween('data', [$inicio, $fim])
@@ -542,6 +598,9 @@ class DisplaysController extends Controller
             }
             foreach ($turnos as $turno) {
                 $chave = $dataStr . '|' . $turno;
+                if (isset($bloqCel[$chave])) {
+                    continue; // célula marcada SEM ATIVIDADES
+                }
                 if (isset($preenchidas[$chave])) {
                     continue; // já tem atribuição
                 }
@@ -634,6 +693,9 @@ class DisplaysController extends Controller
                 for ($dia = 1; $dia <= $diasNoMes; $dia++) {
                     $dataStr = sprintf('%04d-%02d-%02d', $ano, $m, $dia);
                     if (isset($diasBloq[$dataStr])) {
+                        continue;
+                    }
+                    if (isset($bloqCel[$dataStr . '|' . $g['turno']])) {
                         continue;
                     }
                     if ((int)date('w', strtotime($dataStr)) !== $g['dia_semana']) {
