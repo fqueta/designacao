@@ -297,6 +297,8 @@ class PublicadoresController extends Controller
 
         $telddi_show = '<div class="col-12"><label>Celular:</label> '.$ddi.''.$telefonezap.'</div>';
         $partes_fim_semana = (new designaController)->get_partes_fim_semana();
+        // Histórico completo (somente na edição, quando há id).
+        $historico = !empty($dados['id']) ? $this->historicoDesignacoes($dados['id']) : collect();
         return [
             'id'=>['label'=>'Id','active'=>true,'type'=>'hidden','exibe_busca'=>'d-none','event'=>'','tam'=>'2'],
             'token'=>['label'=>'token','active'=>false,'type'=>'hidden','exibe_busca'=>'d-none','event'=>'','tam'=>'2'],
@@ -392,9 +394,44 @@ class PublicadoresController extends Controller
             'obs'=>['label'=>'Observação','active'=>false,'type'=>'textarea','exibe_busca'=>'d-block','event'=>'','tam'=>'12'],
             'ativo'=>['label'=>'Liberar','active'=>true,'type'=>'chave_checkbox','value'=>'s','valor_padrao'=>'s','exibe_busca'=>'d-none','event'=>'','tam'=>'3','arr_opc'=>['s'=>'Sim','n'=>'Não']],
             'disp_participa'=>['label'=>'Displays','active'=>true,'type'=>'chave_checkbox','value'=>'s','valor_padrao'=>'s','exibe_busca'=>'d-none','event'=>'','tam'=>'3','arr_opc'=>['s'=>'Sim','n'=>'Não']],
-            'config[designacao]'=>['label'=>'Designação','active'=>false,'type'=>'html','exibe_busca'=>'d-none','event'=>'','tam'=>'12','script'=>'publicadores.config_designacao','dados'=>['value'=>@$dados['config'],'tipoDesigancao'=>$tipoDesigancao,'d'=>$dados,'partes_fim_semana'=>$partes_fim_semana],'script_show'=>'publicadores.show_config_designacao'],
+            'config[designacao]'=>['label'=>'Designação','active'=>false,'type'=>'html','exibe_busca'=>'d-none','event'=>'','tam'=>'12','script'=>'publicadores.config_designacao','dados'=>['value'=>@$dados['config'],'tipoDesigancao'=>$tipoDesigancao,'d'=>$dados,'partes_fim_semana'=>$partes_fim_semana,'historico'=>$historico],'script_show'=>'publicadores.show_config_designacao'],
 
         ];
+    }
+    /**
+     * Histórico completo de designações do publicador (titular ou ajudante).
+     * Exclui as linhas-espelho do ajudante (id_designacao=28), que duplicam
+     * a participação já gravada no id_ajudante da parte principal.
+     */
+    public function historicoDesignacoes($id=null)
+    {
+        $id = (int) $id;
+        if ($id <= 0) {
+            return collect();
+        }
+        return DB::table('designations as d')
+            ->join('tags as t', 't.id', '=', 'd.id_designacao')
+            ->where('d.excluido', '=', 'n')
+            ->where('d.deletado', '=', 'n')
+            ->where('d.id_designacao', '<>', 28)
+            ->where(function ($q) use ($id) {
+                $q->where('d.id_designado', '=', $id)
+                  ->orWhere('d.id_ajudante', '=', $id);
+            })
+            ->orderBy('d.data', 'desc')
+            ->orderBy('d.id', 'desc')
+            ->get([
+                'd.id',
+                'd.data',
+                'd.numero',
+                'd.id_designacao',
+                'd.id_designado',
+                'd.id_ajudante',
+                'd.sessao',
+                'd.post_type',
+                'd.obs',
+                't.nome as parte',
+            ]);
     }
     public function index(User $user)
     {
