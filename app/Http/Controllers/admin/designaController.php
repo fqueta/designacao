@@ -145,63 +145,53 @@ class designaController extends Controller
         $post_type = isset($config['post_type']) ? $config['post_type'] : '';
         $limit = isset($config['limit']) ? $config['limit'] : 1;
         $sessao = isset($config['sessao']) ? $config['sessao'] : false;
-        // dd($config,$id_designado,$id_designacao);
+        // Só conta o histórico ANTERIOR à semana aberta. Sem isso o próprio
+        // registro em edição (ou um futuro) vira "última desta" e o intervalo
+        // fica auto-referente (ex.: "em intervalo até data+4 meses").
+        $data_ref = isset($config['data_ref']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$config['data_ref']) ? (string)$config['data_ref'] : null;
+        // Conta a mesma parte em qualquer papel (titular OU ajudante).
+        $ambos = !empty($config['ambos_papeis']);
 
         if($id_designado && $id_designacao){
-
-            if($ultima){
-                // DB::getQueryLog();
-                if($operador == '!=' && $type == 'id_ajudante'){
-
-                    // dd($type);
-                    $d = designation::select('designations.*','tags.nome','tags.config')
-                    ->join('tags','tags.id','=','designations.id_designacao')
-                    ->where(function($query) use ($id_designado,$type){
-                        $query  ->where('designations.id_designado','=',$id_designado)
-                                ->orWhere('designations.'.$type,'=',$id_designado);
-                    })
-                    // ->where('designations.'.$type,'=',$id_designado)
-                    ->where('designations.id_designacao',$operador,$id_designacao)
-                    ->where('designations.post_type','=',$post_type)
-                    ->where('designations.excluido','=','n')
-                    ->orderBy('designations.data','desc')
-                    ->limit($limit)
-                    ->get();
-                    // dd($d);
-                }else{
-                    if($id_designacao==28){
-                        $type = 'id_designado';
-                        // dd($id_designado,$type);
-                    }
-                    //verifica qual a ultima parte de todas
-
-                    //nesse momento conferimos se os dados da ultima parte estão sincronizados corretamento do a cadastro do publicador
-                    // (pulamos no modo resumido do designar_auto: sync já feito nas listagens e pelo atualizaUltima)
-                    if(empty($config['sem_confere'])){
-                        $conference = $this->confere_ultima_parte($config);
-                    }
-                    $d = designation::select('designations.*','tags.nome','tags.config')
-                                    ->join('tags','tags.id','=','designations.id_designacao')
-                                    ->where('designations.'.$type,'=',$id_designado)
-                                    ->where('designations.post_type','=',$post_type)
-                                    ->where('designations.id_designacao',$operador,$id_designacao)
-                                    ->where('designations.excluido','=','n')
-                                    ->orderBy('designations.data','desc')
-                                    ->limit($limit)
-                                    ->get();
-
-                }
-
-            }else{
-                $d = designation::select('designations.*','tags.nome','tags.config')
-                ->join('tags','tags.id','=','designations.id_designacao')
-                ->where('designations.'.$type,'=',$id_designado)
-                ->where('designations.post_type','=',$post_type)
-                ->where('designations.id_designacao',$operador,$id_designacao)
-                ->where('designations.excluido','=','n')
-                ->orderBy('designations.data','desc')
-                ->get();
+            $campo = $type;
+            if($ultima && (int)$id_designacao === 28 && !$ambos){
+                $campo = 'id_designado';
             }
+            $query = designation::select('designations.*','tags.nome','tags.config')
+                ->join('tags','tags.id','=','designations.id_designacao')
+                ->where('designations.post_type','=',$post_type)
+                ->where('designations.excluido','=','n');
+            if($ultima && $operador == '!=' && $type == 'id_ajudante'){
+                // Regra histórica: "outra parte" do ajudante olha os dois campos
+                $query->where(function($q) use ($id_designado,$type){
+                    $q->where('designations.id_designado','=',$id_designado)
+                      ->orWhere('designations.'.$type,'=',$id_designado);
+                });
+            }elseif($ambos){
+                $query->where(function($q) use ($id_designado){
+                    $q->where('designations.id_designado','=',$id_designado)
+                      ->orWhere('designations.id_ajudante','=',$id_designado);
+                });
+            }else{
+                $query->where('designations.'.$campo,'=',$id_designado);
+            }
+            $query->where('designations.id_designacao',$operador,$id_designacao);
+            if($data_ref){
+                $query->where('designations.data','<',$data_ref);
+            }
+            if($ultima){
+                // nesse momento conferimos se os dados da ultima parte estão
+                // sincronizados com o cadastro do publicador (pulamos no modo
+                // resumido do designar_auto: sync já feito nas listagens e
+                // pelo atualizaUltima)
+                if(empty($config['sem_confere'])){
+                    $conference = $this->confere_ultima_parte($config);
+                }
+                $query->orderBy('designations.data','desc')->limit($limit);
+            }else{
+                $query->orderBy('designations.data','desc');
+            }
+            $d = $query->get();
             if($d->count()){
                 $ret['exec'] = true;
             }
@@ -274,6 +264,8 @@ class designaController extends Controller
                             'id_designacao'=>$id_designacao,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                         ]);
                         $ultima_outra = $this->arr_historico([
                             'post_type'=>$post_type,
@@ -282,6 +274,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
                         ]);
@@ -327,6 +321,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                         ]);
                         $ultima_outra = $this->arr_historico([
                             'post_type'=>$post_type,
@@ -335,6 +331,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
                         ]);
@@ -377,6 +375,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'='
                         ]);
                         $ultima_outra = $this->arr_historico([
@@ -386,6 +386,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
                         ]);
@@ -454,6 +456,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'='
                         ]);
                         $ultima_outra = $this->arr_historico([
@@ -463,6 +467,8 @@ class designaController extends Controller
                             'type'=>$tipo,
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
+                            'data_ref'=>$data_ref,
+                            'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
                         ]);
