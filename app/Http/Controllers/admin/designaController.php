@@ -224,7 +224,7 @@ class designaController extends Controller
      * @param integer $id_designado,string $tipo = tipos de campo de consulta do participante, string $sessao
      * @return array $ret
      */
-    public function list_participants($id_designacao, $tipo,$post_type, $sessao=false, $data_ref=null, $resumido=false) {
+    public function list_participants($id_designacao, $tipo,$post_type, $sessao=false, $data_ref=null, $resumido=false, $genero_ref=null) {
         //Designação desativada (Liberar=Não) não oferece participantes
         if(!self::tagAtiva($id_designacao)){
             return ['exec'=>false,'desativada'=>true,'dp'=>[],'data'=>[]];
@@ -240,7 +240,7 @@ class designaController extends Controller
         static $cache_lista = [];
         $tip_pre = isset($dp[0]['config']['t_p']) ? $dp[0]['config']['t_p'] : false;
         $id_efetivo = ($tipo == 'id_ajudante' && $tip_pre != 'especial' && $tip_pre != 'instrucao' && $tip_pre != 'mecanica') ? 28 : $id_designacao;
-        $cache_key = $id_efetivo . '|' . $tipo . '|' . $post_type . '|' . $data_ref . '|' . ($resumido ? 'R' : 'C');
+        $cache_key = $id_efetivo . '|' . $tipo . '|' . $post_type . '|' . $data_ref . '|' . ($resumido ? 'R' : 'C') . '|' . ($genero_ref ?: '-');
         if(isset($cache_lista[$cache_key])){
             return $cache_lista[$cache_key];
         }
@@ -559,6 +559,16 @@ class designaController extends Controller
 
                 }
             }
+            // Nome e Ajudante devem ser do mesmo sexo. No modal do ajudante
+            // recebemos o gênero do Nome já escolhido; sem isso a lista fica
+            // completa (ex.: ajudante escolhido antes do nome) e o salvamento
+            // ainda valida/limpa a combinação inválida.
+            if($tipo == 'id_ajudante' && $genero_ref){
+                $d = array_values(array_filter($d, function($row) use ($genero_ref){
+                    $g = is_array($row) ? @$row['genero'] : @$row->genero;
+                    return (string)$g === (string)$genero_ref;
+                }));
+            }
             // Ordena pelo mais antigo NESTA parte (nunca fez primeiro).
             // Elegibilidade (aceita/fun/genero) já foi filtrada nas queries acima.
             $d = $this->ordenarPorAntiguidade($d);
@@ -854,9 +864,15 @@ class designaController extends Controller
         $post_type = isset($dr['post_type']) ? $dr['post_type'] : request()->segment(1);
         $sessao = isset($dr['sessao']) ? $dr['sessao'] : false;
         $data_ref = isset($dr['data']) && is_string($dr['data']) ? trim($dr['data']) : null;
+        // No modal do ajudante recebe o Nome já escolhido para respeitar
+        // a regra Nome/Ajudante do mesmo sexo.
+        $genero_ref = null;
+        if($tipo == 'id_ajudante' && !empty($dr['id_designado_ref'])){
+            $genero_ref = Publicador::where('id', (int)$dr['id_designado_ref'])->value('genero');
+        }
         //Verificar se na requesição tem um id da parte
         if($id_designacao){
-            $ret = $this->list_participants($id_designacao,$tipo,$post_type,$sessao,$data_ref);
+            $ret = $this->list_participants($id_designacao,$tipo,$post_type,$sessao,$data_ref,false,$genero_ref);
         }
         //trazer arry das partes
         return response()->json($ret);
@@ -1317,16 +1333,16 @@ class designaController extends Controller
      * Escolhe ajudante: elegíveis da parte 28, prefere mesmo sexo do estudante.
      */
     protected function escolheAjudante($id_designacao, $post_type, $usados, $genero_estudante = null, $data = null, $resumido = false){
-        $lista = $this->list_participants($id_designacao, 'id_ajudante', $post_type, false, $data, $resumido);
+        $lista = $this->list_participants($id_designacao, 'id_ajudante', $post_type, false, $data, $resumido, $genero_estudante);
         $candidatos = isset($lista['data']) && is_array($lista['data']) ? $lista['data'] : [];
         if($genero_estudante){
-            $mesmo = $this->primeiroLivre(array_values(array_filter($candidatos, function($c) use ($genero_estudante){
+            // Nome e Ajudante precisam ser do mesmo sexo. Não há fallback
+            // para o sexo oposto: sem candidato livre do mesmo sexo, a vaga
+            // fica vazia para escolha manual.
+            $candidatos = array_values(array_filter($candidatos, function($c) use ($genero_estudante){
                 $g = is_array($c) ? @$c['genero'] : (@$c->genero);
                 return $g === $genero_estudante;
-            })), $usados);
-            if($mesmo){
-                return $mesmo;
-            }
+            }));
         }
         return $this->primeiroLivre($candidatos, $usados);
     }

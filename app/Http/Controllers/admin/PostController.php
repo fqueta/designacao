@@ -916,6 +916,21 @@ class PostController extends Controller
                                 if(designaController::parteSemAjudante($dataSalv[$data][$k]['id_designacao'])){
                                     $dataSalv[$data][$k]['id_ajudante'] = 0;
                                 }
+                                // Nome e Ajudante precisam ser do mesmo sexo.
+                                // Limpa a combinação inválida também no salvamento
+                                // manual (o modal já filtra, mas o Nome pode ser
+                                // trocado depois do Ajudante).
+                                $id_designado_ref = (int)$dataSalv[$data][$k]['id_designado'];
+                                $id_ajudante_ref = (int)$dataSalv[$data][$k]['id_ajudante'];
+                                if($id_designado_ref > 0 && $id_ajudante_ref > 0){
+                                    $g_nome = Publicador::where('id', $id_designado_ref)->value('genero');
+                                    $g_ajudante = Publicador::where('id', $id_ajudante_ref)->value('genero');
+                                    if($g_nome && $g_ajudante && $g_nome !== $g_ajudante){
+                                        $dataSalv[$data][$k]['id_ajudante'] = 0;
+                                        $ddta['id_ajudante'] = 0;
+                                        $ret['avisos'][] = 'Ajudante removido: Nome e Ajudante devem ser do mesmo sexo.';
+                                    }
+                                }
                                 $dataSalv[$data][$k]['orador_visitante'] = isset($ddta['orador_visitante'])?$ddta['orador_visitante']:false;
                                 $dataSalv[$data][$k]['post_type'] = isset($ddta['post_type'])?$ddta['post_type']:$post_type;
                                 $dataSalv[$data][$k]['data'] = $data;
@@ -929,6 +944,20 @@ class PostController extends Controller
                                     $dsa['id_designado'] = 0;
                                 }
                                 if($dsa['id_designado']>0 || $dsa['id_designacao']>0){
+                                    // Guarda o ajudante anterior para remover espelho 28
+                                    // órfão quando a vaga for limpa/trocada.
+                                    $oldAjudante = 0;
+                                    $oldNumero = null;
+                                    $oldRow = null;
+                                    if(isset($ddta['id']) && $ddta['id']){
+                                        $oldRow = designation::find($ddta['id']);
+                                    }elseif(!empty($dsa['token'])){
+                                        $oldRow = designation::where('data','=',$data)->where('token','=',$dsa['token'])->first();
+                                    }
+                                    if($oldRow){
+                                        $oldAjudante = (int)$oldRow->id_ajudante;
+                                        $oldNumero = $oldRow->numero;
+                                    }
                                     // dump($k,$dsa);
                                     if(isset($ddta['id']) && ($idReg=$ddta['id'])){
                                         $upn = designation::where('data','=',$data)->
@@ -940,6 +969,13 @@ class PostController extends Controller
                                         where('token','=',$dsa['token'])->
                                         update($dsa);
 
+                                    }
+                                    if($oldAjudante > 0 && (int)$dsa['id_ajudante'] !== $oldAjudante){
+                                        designation::where('data','=',$data)
+                                            ->where('id_designacao','=',$id_ajudante)
+                                            ->where('numero','=',$oldNumero)
+                                            ->where('id_designado','=',$oldAjudante)
+                                            ->delete();
                                     }
                                     $ret['da'][$ordem] = $dsa;
                                     // Qlib::lib_print($dsa);

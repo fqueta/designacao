@@ -2366,6 +2366,12 @@ function select_parcipante(obj){
     if(mdata && mdata[1]){
         data_semana = mdata[1];
     }
+    // Ajudante: envia o Nome já escolhido para listar somente o mesmo sexo
+    var id_designado_ref = '';
+    if(tipo == 'id_ajudante'){
+        var campo_nome = campoi.replace(/\[id_ajudante\]$/, '[id_designado]');
+        id_designado_ref = $('[name="' + campo_nome + '"]').val() || '';
+    }
     // var arr = decodeArray(json_arr);
     getAjax({
         url:'/ajax/list-participantes',
@@ -2376,7 +2382,8 @@ function select_parcipante(obj){
             id_designacao: id_designacao,
             tipo: tipo,
             post_type: post_type,
-            data: data_semana
+            data: data_semana,
+            id_designado_ref: id_designado_ref
         }
     },function(res){
         $('#preload').fadeOut("fast");
