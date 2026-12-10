@@ -433,6 +433,42 @@ class PublicadoresController extends Controller
                 't.nome as parte',
             ]);
     }
+    /**
+     * Para irmãs (genero=f), garante intervalo mínimo de 1 mês nas partes
+     * que aparecem no cadastro (mesmo filtro de tipoDesignacao) e eleva
+     * qualquer intervalo já configurado que esteja em 0.
+     */
+    protected function garantirIntervaloMinimoFeminino($config)
+    {
+        if (is_string($config)) {
+            $config = json_decode($config, true) ?: [];
+        }
+        if (!is_array($config)) {
+            $config = [];
+        }
+        if (!isset($config['designacao']) || !is_array($config['designacao'])) {
+            $config['designacao'] = [];
+        }
+        $tags = Tag::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('ativo', '=', 's')
+            ->where('config', 'LIKE', '%"post_type":"meio-semana"%')
+            ->where('config', 'LIKE', '%"t_p":"estudante"%')
+            ->whereNotIn('id', [6, 7, 8, 13])
+            ->pluck('id');
+        foreach ($tags as $tid) {
+            $k = 'intervalo_' . $tid;
+            if (!isset($config['designacao'][$k]) || (int)$config['designacao'][$k] < 1) {
+                $config['designacao'][$k] = 1;
+            }
+        }
+        foreach ($config['designacao'] as $k => $v) {
+            if (strpos((string)$k, 'intervalo_') === 0 && (int)$v < 1) {
+                $config['designacao'][$k] = 1;
+            }
+        }
+        return $config;
+    }
     public function index(User $user)
     {
         $this->authorize('is_admin', $user);
@@ -525,6 +561,9 @@ class PublicadoresController extends Controller
         $dados['ativo'] = isset($dados['ativo'])?$dados['ativo']:'n';
         $dados['disp_participa'] = isset($dados['disp_participa'])?$dados['disp_participa']:'n';
         $dados['autor'] = isset($dados['autor'])?$dados['autor']:$user;
+        if (($dados['genero'] ?? '') === 'f') {
+            $dados['config'] = $this->garantirIntervaloMinimoFeminino($dados['config'] ?? []);
+        }
         //dd($dados);
 
         $salvar = Publicador::create($dados);
@@ -686,6 +725,11 @@ class PublicadoresController extends Controller
         $data['disp_participa'] = isset($data['disp_participa'])?$data['disp_participa']:'n';
         $data['autor'] = $userLogadon;
         $data['tags'] = isset($data['tags'])?$data['tags']:[];
+
+        $generoAtual = $data['genero'] ?? Publicador::where('id',$id)->value('genero');
+        if ($generoAtual === 'f') {
+            $data['config'] = $this->garantirIntervaloMinimoFeminino($data['config'] ?? []);
+        }
 
         if(isset($dados['config'])){
             $dados['config'] = Qlib::lib_array_json($dados['config']);

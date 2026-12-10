@@ -6,6 +6,10 @@
     $partes_fim_semana = isset($dados['partes_fim_semana'])?$dados['partes_fim_semana'] : [];
     $genero = isset($d['genero']) ? $d['genero'] : '';
     $intervalo_opcs = [0=>'Sem intervalo', 1=>'1 mês', 2=>'2 meses', 3=>'3 meses', 4=>'4 meses'];
+    if ($genero === 'f') {
+        // Irmãs: intervalo mínimo de 1 mês em todas as designações visíveis.
+        unset($intervalo_opcs[0]);
+    }
     $historico = isset($dados['historico']) ? $dados['historico'] : [];
     $id_publicador = isset($d['id']) ? (int)$d['id'] : 0;
     $sessoes_label = [
@@ -50,6 +54,7 @@
                                     <td>{{$v->nome}}</td>
                                     <td>
                                         @php $int_sel = isset($designacao_cfg['intervalo_'.$v->id]) ? (int)$designacao_cfg['intervalo_'.$v->id] : 0; @endphp
+                                        @if ($genero === 'f' && $int_sel < 1) @php $int_sel = 1; @endphp @endif
                                         <select name="config[designacao][intervalo_{{$v->id}}]" id="intervalo_{{$v->id}}" class="form-control form-control-sm" title="Intervalo mínimo entre duas execuções desta parte">
                                             @foreach ($intervalo_opcs as $ik=>$il)
                                                 <option value="{{$ik}}" @if($int_sel===$ik) selected @endif>{{$il}}</option>
@@ -99,6 +104,7 @@
                                     <td>{{$vsf}}</td>
                                     <td>
                                         @php $int_sel = isset($designacao_cfg['intervalo_'.$id]) ? (int)$designacao_cfg['intervalo_'.$id] : 0; @endphp
+                                        @if ($genero === 'f' && $int_sel < 1) @php $int_sel = 1; @endphp @endif
                                         <select name="config[designacao][intervalo_{{$id}}]" id="intervalo_{{$id}}" class="form-control form-control-sm" title="Intervalo mínimo entre duas execuções desta parte">
                                             @foreach ($intervalo_opcs as $ik=>$il)
                                                 <option value="{{$ik}}" @if($int_sel===$ik) selected @endif>{{$il}}</option>
