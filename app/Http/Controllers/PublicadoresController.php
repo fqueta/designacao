@@ -469,6 +469,43 @@ class PublicadoresController extends Controller
         }
         return $config;
     }
+    /**
+     * IDs das partes que um irmão pode receber (meio de semana + fim de semana).
+     */
+    protected function idsPartesMasculinas()
+    {
+        $meio = Tag::where('excluido', '=', 'n')
+            ->where('deletado', '=', 'n')
+            ->where('ativo', '=', 's')
+            ->where('config', 'LIKE', '%"post_type":"meio-semana"%')
+            ->pluck('id')
+            ->all();
+        $fim = array_keys((new designaController)->get_partes_fim_semana());
+        return array_values(array_unique(array_map('intval', array_merge($meio, $fim))));
+    }
+    /**
+     * Para irmãos (genero=m), partes sem intervalo configurado assumem 4 meses.
+     * Não sobrescreve valores existentes (0 escolhido manualmente, 1, 2, 3 ou 4).
+     */
+    protected function garantirIntervaloMasculinoPadrao($config)
+    {
+        if (is_string($config)) {
+            $config = json_decode($config, true) ?: [];
+        }
+        if (!is_array($config)) {
+            $config = [];
+        }
+        if (!isset($config['designacao']) || !is_array($config['designacao'])) {
+            $config['designacao'] = [];
+        }
+        foreach ($this->idsPartesMasculinas() as $tid) {
+            $k = 'intervalo_' . $tid;
+            if (!array_key_exists($k, $config['designacao'])) {
+                $config['designacao'][$k] = 4;
+            }
+        }
+        return $config;
+    }
     public function index(User $user)
     {
         $this->authorize('is_admin', $user);
@@ -567,6 +604,13 @@ class PublicadoresController extends Controller
         //dd($dados);
 
         $salvar = Publicador::create($dados);
+        if (($dados['genero'] ?? '') === 'm') {
+            $cfgNovo = $this->garantirIntervaloMasculinoPadrao($salvar->config ?? []);
+            if ($cfgNovo != ($salvar->config ?? [])) {
+                $salvar->config = $cfgNovo;
+                $salvar->save();
+            }
+        }
         $route = $this->routa.'.index';
         $ret = [
             'mens'=>$this->label.' cadastrada com sucesso!',
@@ -729,6 +773,8 @@ class PublicadoresController extends Controller
         $generoAtual = $data['genero'] ?? Publicador::where('id',$id)->value('genero');
         if ($generoAtual === 'f') {
             $data['config'] = $this->garantirIntervaloMinimoFeminino($data['config'] ?? []);
+        } elseif ($generoAtual === 'm') {
+            $data['config'] = $this->garantirIntervaloMasculinoPadrao($data['config'] ?? []);
         }
 
         if(isset($dados['config'])){

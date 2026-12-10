@@ -53,8 +53,12 @@
                                     <td><input type="checkbox" {{$checked}} name="config[designacao][aceita][]" value="{{$v->id}}" id="aceita_{{$v->id}}"></td>
                                     <td>{{$v->nome}}</td>
                                     <td>
-                                        @php $int_sel = isset($designacao_cfg['intervalo_'.$v->id]) ? (int)$designacao_cfg['intervalo_'.$v->id] : 0; @endphp
-                                        @if ($genero === 'f' && $int_sel < 1) @php $int_sel = 1; @endphp @endif
+                                        @php
+                                            $int_tem = isset($designacao_cfg['intervalo_'.$v->id]);
+                                            $int_sel = $int_tem ? (int)$designacao_cfg['intervalo_'.$v->id] : 0;
+                                            if ($genero === 'm' && !$int_tem) { $int_sel = 4; }
+                                            if ($genero === 'f' && $int_sel < 1) { $int_sel = 1; }
+                                        @endphp
                                         <select name="config[designacao][intervalo_{{$v->id}}]" id="intervalo_{{$v->id}}" class="form-control form-control-sm" title="Intervalo mínimo entre duas execuções desta parte">
                                             @foreach ($intervalo_opcs as $ik=>$il)
                                                 <option value="{{$ik}}" @if($int_sel===$ik) selected @endif>{{$il}}</option>
@@ -103,8 +107,11 @@
                                     <td><input type="checkbox" {{$checked}} name="config[designacao][aceita][]" value="{{$id}}" id="aceita_{{$id}}"></td>
                                     <td>{{$vsf}}</td>
                                     <td>
-                                        @php $int_sel = isset($designacao_cfg['intervalo_'.$id]) ? (int)$designacao_cfg['intervalo_'.$id] : 0; @endphp
-                                        @if ($genero === 'f' && $int_sel < 1) @php $int_sel = 1; @endphp @endif
+                                        @php
+                                            $int_tem = isset($designacao_cfg['intervalo_'.$id]);
+                                            $int_sel = $int_tem ? (int)$designacao_cfg['intervalo_'.$id] : 0;
+                                            if ($genero === 'm' && !$int_tem) { $int_sel = 4; }
+                                        @endphp
                                         <select name="config[designacao][intervalo_{{$id}}]" id="intervalo_{{$id}}" class="form-control form-control-sm" title="Intervalo mínimo entre duas execuções desta parte">
                                             @foreach ($intervalo_opcs as $ik=>$il)
                                                 <option value="{{$ik}}" @if($int_sel===$ik) selected @endif>{{$il}}</option>
