@@ -151,6 +151,9 @@ class designaController extends Controller
         $data_ref = isset($config['data_ref']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$config['data_ref']) ? (string)$config['data_ref'] : null;
         // Conta a mesma parte em qualquer papel (titular OU ajudante).
         $ambos = !empty($config['ambos_papeis']);
+        // Ajudante é um papel global (tag 28): a designação real fica em
+        // id_ajudante da linha da parte principal, não só no espelho 28.
+        $ajudante_partes = !empty($config['ajudante_partes']);
 
         if($id_designado && $id_designacao){
             $campo = $type;
@@ -161,21 +164,33 @@ class designaController extends Controller
                 ->join('tags','tags.id','=','designations.id_designacao')
                 ->where('designations.post_type','=',$post_type)
                 ->where('designations.excluido','=','n');
-            if($ultima && $operador == '!=' && $type == 'id_ajudante'){
-                // Regra histórica: "outra parte" do ajudante olha os dois campos
-                $query->where(function($q) use ($id_designado,$type){
-                    $q->where('designations.id_designado','=',$id_designado)
-                      ->orWhere('designations.'.$type,'=',$id_designado);
-                });
-            }elseif($ambos){
+            if($ajudante_partes){
+                // Histórico de ajudante: todas as linhas principais com
+                // id_ajudante = pessoa + os espelhos 28 antigos.
                 $query->where(function($q) use ($id_designado){
-                    $q->where('designations.id_designado','=',$id_designado)
-                      ->orWhere('designations.id_ajudante','=',$id_designado);
+                    $q->where('designations.id_ajudante','=',$id_designado)
+                      ->orWhere(function($q2) use ($id_designado){
+                          $q2->where('designations.id_designacao','=',28)
+                             ->where('designations.id_designado','=',$id_designado);
+                      });
                 });
             }else{
-                $query->where('designations.'.$campo,'=',$id_designado);
+                if($ultima && $operador == '!=' && $type == 'id_ajudante'){
+                    // Regra histórica: "outra parte" do ajudante olha os dois campos
+                    $query->where(function($q) use ($id_designado,$type){
+                        $q->where('designations.id_designado','=',$id_designado)
+                          ->orWhere('designations.'.$type,'=',$id_designado);
+                    });
+                }elseif($ambos){
+                    $query->where(function($q) use ($id_designado){
+                        $q->where('designations.id_designado','=',$id_designado)
+                          ->orWhere('designations.id_ajudante','=',$id_designado);
+                    });
+                }else{
+                    $query->where('designations.'.$campo,'=',$id_designado);
+                }
+                $query->where('designations.id_designacao',$operador,$id_designacao);
             }
-            $query->where('designations.id_designacao',$operador,$id_designacao);
             if($data_ref){
                 $query->where('designations.data','<',$data_ref);
             }
@@ -447,6 +462,42 @@ class designaController extends Controller
                 if($d->count() > 0){
                     $ret['exec'] = true;
                     $d = $d->toArray();
+                    // Intervalo é simétrico: uma designação FUTURA já existente
+                    // também bloqueia. Sem isso, gerar semanas fora de ordem
+                    // permite duas designações seguidas.
+                    $mapProx = [];
+                    if($data_ref && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$data_ref)){
+                        $limiteProx = date('Y-m-d', strtotime($data_ref . ' +4 months'));
+                        $qProx = \Illuminate\Support\Facades\DB::table('designations')
+                            ->where('post_type', '=', $post_type)
+                            ->where('excluido', '=', 'n')
+                            ->where('data', '>', $data_ref)
+                            ->where('data', '<=', $limiteProx);
+                        if($tipo == 'id_ajudante'){
+                            $qProx->where(function($q){
+                                $q->where('id_ajudante', '>', 0)
+                                  ->orWhere('id_designacao', '=', 28);
+                            });
+                        }else{
+                            $qProx->where('id_designacao', '=', (int)$id_designacao);
+                        }
+                        $rowsProx = $qProx->get(['id_designacao','id_designado','id_ajudante','data']);
+                        foreach($rowsProx as $rp){
+                            $idsProx = [];
+                            if($tipo == 'id_ajudante'){
+                                if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
+                                if((int)$rp->id_designacao === 28 && (int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
+                            }else{
+                                if((int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
+                                if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
+                            }
+                            foreach($idsProx as $pidProx){
+                                if(!isset($mapProx[$pidProx]) || $rp->data < $mapProx[$pidProx]){
+                                    $mapProx[$pidProx] = $rp->data;
+                                }
+                            }
+                        }
+                    }
                     // dump($tipo);
                     foreach ($d as $kd => $vd) {
                         $ultima_desta = $this->arr_historico([
@@ -458,7 +509,8 @@ class designaController extends Controller
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
                             'ambos_papeis'=>true,
-                            'operador'=>'='
+                            'operador'=>'=',
+                            'ajudante_partes'=>($tipo == 'id_ajudante')
                         ]);
                         $ultima_outra = $this->arr_historico([
                             'post_type'=>$post_type,
@@ -481,6 +533,21 @@ class designaController extends Controller
                         $infoInt = $this->verificaIntervalo(isset($vd['config']) ? $vd['config'] : [], isset($ultima_desta['d'][0]) ? $ultima_desta['d'][0] : null, $data_ref, $id_designacao);
                         $d[$kd]['em_intervalo'] = $infoInt['em_intervalo'];
                         $d[$kd]['intervalo_ate'] = $infoInt['intervalo_ate'];
+                        // Designação futura já existente dentro do intervalo.
+                        if(isset($mapProx[$vd['id']])){
+                            $mesesFut = isset($vd['config']['designacao']['intervalo_' . $id_designacao])
+                                ? (int)$vd['config']['designacao']['intervalo_' . $id_designacao] : 0;
+                            if($mesesFut > 0){
+                                $limiteFut = date('Y-m-d', strtotime($data_ref . ' +' . $mesesFut . ' months'));
+                                if($mapProx[$vd['id']] < $limiteFut){
+                                    $d[$kd]['em_intervalo'] = true;
+                                    if(empty($d[$kd]['intervalo_ate'])){
+                                        $ateFut = date('Y-m-d', strtotime($mapProx[$vd['id']] . ' +' . $mesesFut . ' months'));
+                                        $d[$kd]['intervalo_ate'] = Qlib::dataExibe($ateFut);
+                                    }
+                                }
+                            }
+                        }
                         // Alternância: repetição recente da mesma parte
                         $repInfo = $this->verificaRepeticao(isset($ultima_desta['d'][0]) ? $ultima_desta['d'][0] : null, $data_ref);
                         $d[$kd]['repetiu_recente'] = $repInfo['repetiu_recente'];
@@ -567,20 +634,33 @@ class designaController extends Controller
     protected function contaVezesParte($id_designacao, $tipo, $post_type, $data_ref){
         $map = [];
         try {
-            // Espelha arr_historico: espelho 28 guarda a pessoa em id_designado
-            $col = ($tipo == 'id_ajudante' && (int)$id_designacao !== 28) ? 'id_ajudante' : 'id_designado';
+            // Ajudante é papel global (tag 28): conta id_ajudante das linhas
+            // principais, não só o espelho 28 (que o preenchimento automático
+            // não cria).
             $desde = ($data_ref && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$data_ref))
                 ? date('Y-m-d', strtotime($data_ref . ' -6 months'))
                 : date('Y-m-d', strtotime('-6 months'));
-            $rows = \Illuminate\Support\Facades\DB::table('designations')
-                ->select($col . ' as pid', \Illuminate\Support\Facades\DB::raw('COUNT(*) as total'))
-                ->where('post_type', '=', $post_type)
-                ->where('excluido', '=', 'n')
-                ->where('id_designacao', '=', (int)$id_designacao)
-                ->where($col, '>', 0)
-                ->where('data', '>=', $desde)
-                ->groupBy($col)
-                ->get();
+            if($tipo == 'id_ajudante' && (int)$id_designacao === 28){
+                $rows = \Illuminate\Support\Facades\DB::table('designations')
+                    ->select('id_ajudante as pid', \Illuminate\Support\Facades\DB::raw('COUNT(*) as total'))
+                    ->where('post_type', '=', $post_type)
+                    ->where('excluido', '=', 'n')
+                    ->where('id_ajudante', '>', 0)
+                    ->where('data', '>=', $desde)
+                    ->groupBy('id_ajudante')
+                    ->get();
+            }else{
+                $col = ($tipo == 'id_ajudante') ? 'id_ajudante' : 'id_designado';
+                $rows = \Illuminate\Support\Facades\DB::table('designations')
+                    ->select($col . ' as pid', \Illuminate\Support\Facades\DB::raw('COUNT(*) as total'))
+                    ->where('post_type', '=', $post_type)
+                    ->where('excluido', '=', 'n')
+                    ->where('id_designacao', '=', (int)$id_designacao)
+                    ->where($col, '>', 0)
+                    ->where('data', '>=', $desde)
+                    ->groupBy($col)
+                    ->get();
+            }
             foreach($rows as $r){
                 $map[(int)$r->pid] = (int)$r->total;
             }
