@@ -35,6 +35,18 @@ ela é usada na difição dos gates --}}
                                 <label for="ver-{{$v['id']}}">
                                     <input id="ver-{{$v['id']}}" type="checkbox" class="check-permission" name="id_menu[ler][{{$v['url']}}]" id="ver_{{$v['id']}}" @if (isset($value['ler'][$v['url']] ) && $value['ler'][$v['url']]=='s') checked @endif value="s" > {{$v['description']}}
                                 </label>
+
+                                {{-- Menus que também têm controller próprio (ex.: Displays)
+                                     precisam das ações do pai, além das ações dos submenus. --}}
+                                @if (!empty($v['roles']) && !empty($v['route']))
+                                    <div class="mt-2">
+                                        @foreach ($v['roles'] as $kr=>$vr)
+                                            <label class="mr-2" for="{{$v['url']}}-{{$kr}}">
+                                                <input type="checkbox" class="check-permission" name="id_menu[{{$kr}}][{{$v['url']}}]" value="s" id="{{$v['url']}}-{{$kr}}" @if (isset($value[$kr][$v['url']]) && $value[$kr][$v['url']]=='s') checked @endif > {{$vr}}
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td>
 

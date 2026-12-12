@@ -11,6 +11,7 @@ use App\Models\DisplayRecorrencia;
 use App\Models\Publicador;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -28,11 +29,37 @@ class DisplaysController extends Controller
         $this->middleware('auth');
     }
 
+    /**
+     * O menu "Displays" tem o pai (CRUD/calendário) e o submenu
+     * "Participantes". O formulário de permissões salva as ações do
+     * submenu em displays/participantes; por isso aceitamos as duas
+     * chaves para não bloquear quem já recebeu uma delas.
+     */
+    private function authorizeDisplays($ability, $page = null)
+    {
+        $page = $page ?: $this->routa;
+        $pages = [$page];
+
+        if ($page === 'displays/participantes') {
+            $pages[] = 'displays';
+        } elseif ($page === 'displays') {
+            $pages[] = 'displays/participantes';
+        }
+
+        foreach (array_unique($pages) as $permissionPage) {
+            if (Gate::allows($ability, $permissionPage)) {
+                return;
+            }
+        }
+
+        $this->authorize($ability, $page);
+    }
+
     // ============================ CRUD ============================
 
     public function index()
     {
-        $this->authorize('ler', $this->routa);
+        $this->authorizeDisplays('ler');
         $displays = Display::orderBy('nome')->get();
         return view('displays.index', [
             'displays' => $displays,
@@ -46,7 +73,7 @@ class DisplaysController extends Controller
     /** GET displays/participantes — painel de qualificação */
     public function participantes(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update', 'displays/participantes');
 
         $busca = trim((string)$request->input('q', ''));
 
@@ -80,7 +107,7 @@ class DisplaysController extends Controller
     /** POST displays/participante — alterna um publicador (AJAX) */
     public function toggleParticipante(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update', 'displays/participantes');
         $request->validate([
             'id' => ['required', 'integer'],
             'participar' => ['required', 'in:s,n'],
@@ -112,7 +139,7 @@ class DisplaysController extends Controller
     /** POST displays/participantes-todos — marca/desmarca todos os elegíveis */
     public function participantesTodos(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update', 'displays/participantes');
         $request->validate(['participar' => ['required', 'in:s,n']]);
 
         $n = Publicador::where('excluido', '=', 'n')
@@ -130,7 +157,7 @@ class DisplaysController extends Controller
 
     public function create()
     {
-        $this->authorize('create', $this->routa);
+        $this->authorizeDisplays('create');
         return view('displays.form', [
             'display' => null,
             'routa' => $this->routa,
@@ -146,7 +173,7 @@ class DisplaysController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorize('create', $this->routa);
+        $this->authorizeDisplays('create');
         $dados = $this->validar($request);
         $display = Display::create($dados);
         return $this->resposta($request, $display, 'Display cadastrado com sucesso!');
@@ -158,7 +185,7 @@ class DisplaysController extends Controller
      */
     public function aplicarModelo()
     {
-        $this->authorize('create', $this->routa);
+        $this->authorizeDisplays('create');
         $ret = Display::aplicarModeloPadrao();
 
         if ($ret['criados']) {
@@ -176,7 +203,7 @@ class DisplaysController extends Controller
 
     public function edit($id)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $display = Display::find($id);
         if (!$display) {
             return redirect()->route($this->routa . '.index')
@@ -191,7 +218,7 @@ class DisplaysController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $display = Display::find($id);
         if (!$display) {
             return $this->resposta($request, null, 'Display não encontrado', false);
@@ -203,7 +230,7 @@ class DisplaysController extends Controller
 
     public function destroy($id)
     {
-        $this->authorize('delete', $this->routa);
+        $this->authorizeDisplays('delete');
         $display = Display::find($id);
         if (!$display) {
             return $this->resposta(request(), null, 'Display não encontrado', false);
@@ -263,7 +290,7 @@ class DisplaysController extends Controller
      */
     public function calendario($id, Request $request)
     {
-        $this->authorize('ler', $this->routa);
+        $this->authorizeDisplays('ler');
         $display = Display::find($id);
         if (!$display) {
             return redirect()->route($this->routa . '.index')
@@ -384,7 +411,7 @@ class DisplaysController extends Controller
      */
     public function salvarCelula(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $request->validate([
             'id_display' => ['required', 'integer'],
             'data' => ['required', 'date'],
@@ -455,7 +482,7 @@ class DisplaysController extends Controller
      */
     public function toggleDia(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $request->validate([
             'id_display' => ['required', 'integer'],
             'data' => ['required', 'date'],
@@ -488,7 +515,7 @@ class DisplaysController extends Controller
      */
     public function toggleBloqueioCelula(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $request->validate([
             'id_display' => ['required', 'integer'],
             'data' => ['required', 'date'],
@@ -529,7 +556,7 @@ class DisplaysController extends Controller
      */
     public function preencherAuto(Request $request)
     {
-        $this->authorize('update', $this->routa);
+        $this->authorizeDisplays('update');
         $request->validate([
             'id_display' => ['required', 'integer'],
             'mes' => ['required', 'regex:/^\d{4}-\d{2}$/'],
