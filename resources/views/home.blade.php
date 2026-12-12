@@ -19,7 +19,7 @@
  <div class="row mb-5">
     <div class="col-md-12">
 
-        <h3>Seja bem vindo ao programa de DVM</h3>
+        <h3>Seja bem-vindo ao DAC - Designações e Arranjos da Congregação</h3>
     </div>
   </div>
 @stop

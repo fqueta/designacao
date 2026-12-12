@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Programa de DVM",
-  "short_name": "DVM",
-  "description": "Programa de Designações Vida e Ministério",
+  "name": "DAC - Designações e Arranjos da Congregação",
+  "short_name": "DAC",
+  "description": "Designações e Arranjos da Congregação",
   "lang": "pt-BR",
   "start_url": "/home",
   "scope": "/",

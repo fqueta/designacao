@@ -37,7 +37,7 @@ class TenancyMiddleware
             session()->push('tenancy', $arr_t);
             if(isset($arr_t['config']) && Qlib::isJson($arr_t['config'])){
                 // dump($tenancy->toArray());
-                Config::set('adminlte.title', 'DVM - '.$tenancy['nome']);
+                Config::set('adminlte.title', 'DAC - Designações e Arranjos da Congregação - '.$tenancy['nome']);
                 $arr_config = Qlib::lib_json_array($arr_t['config']);
                 Qlib::selectDefaultConnection('tenant',$arr_config);
 

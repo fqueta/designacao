@@ -1,4 +1,4 @@
-# Documentação do Projeto — Designação (DVM)
+# Documentação do Projeto — DAC (Designações e Arranjos da Congregação)
 
 > Sistema de designações de estudantes para reuniões Vida e Ministério (JW).
 > Última atualização: 03/10/2026. Inclui o CRUD `links_semanas` e a automação do Sincronizar com JW.

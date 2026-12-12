@@ -12,8 +12,8 @@ return [
     | any other location as required by the application or its packages.
     |
     */
-    'version' => '1.0.0.27',
-    'name' => env('APP_NAME', 'Designações vida e ministério'),
+    'version' => '1.0.0.28',
+    'name' => env('APP_NAME', 'DAC - Designações e Arranjos da Congregação'),
 
     /*
     |--------------------------------------------------------------------------

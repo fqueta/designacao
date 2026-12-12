@@ -13,7 +13,7 @@ $config = [
     |
     */
 
-    'title' => 'Designações Vida e ministério 1.0',
+    'title' => 'DAC - Designações e Arranjos da Congregação',
     'title_prefix' => '',
     'title_postfix' => '',
 

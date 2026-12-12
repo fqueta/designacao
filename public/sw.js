@@ -1,8 +1,8 @@
-/* Service worker do Programa de DVM.
+/* Service worker do DAC.
  * Não guarda páginas autenticadas em cache. Só assets estáticos e uma
  * página offline neutra. As navegações usam rede primeiro.
  */
-const CACHE = 'dvm-pwa-v1';
+const CACHE = 'dac-pwa-v1';
 const PRECACHE = [
   '/pwa/offline.html',
   '/pwa/icon-192.png',
