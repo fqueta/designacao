@@ -161,10 +161,6 @@
 
 @section('css')
 @include('qlib.csslib')
-<style>
-.tabela-participantes-wrap { max-height: 68vh; overflow-y: auto; }
-.tabela-participantes thead th { position: sticky; top: 0; z-index: 2; }
-</style>
 @stop
 
 @section('js')
