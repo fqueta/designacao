@@ -44,8 +44,8 @@ $config = [
     |
     */
 
-    'logo' => '<img class="d-none" src="/vendor/adminlte/dist/img/logo-h.png?v=1.0.0.29"/>',
-    'logo_img' => 'vendor/adminlte/dist/img/AdminLTELogo.png?v=1.0.0.29',
+    'logo' => '<img class="d-none" src="/vendor/adminlte/dist/img/logo-h.png?v=1.0.0.30"/>',
+    'logo_img' => 'vendor/adminlte/dist/img/AdminLTELogo.png?v=1.0.0.30',
     //'logo_img' => 'vendor/adminlte/dist/img/logo.jpeg',
     'logo_img_class' => 'brand-image img-circle elevation-3',
     'logo_img_xl' => null,

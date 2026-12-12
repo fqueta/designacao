@@ -64,4 +64,5 @@
     @stack('js')
     @yield('js')
     @include('pwa.scripts')
+    <script src="{{ asset('js/password-toggle.js') }}?v={{ config('app.version') }}"></script>
 @stop

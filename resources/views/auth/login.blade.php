@@ -87,6 +87,10 @@
     </form>
 @stop
 
+@push('js')
+    <script src="{{ asset('js/password-toggle.js') }}?v={{ config('app.version') }}"></script>
+@endpush
+
 @section('auth_footer')
     {{-- Password reset link --}}
     @if($password_reset_url)

@@ -2,7 +2,7 @@
  * Não guarda páginas autenticadas em cache. Só assets estáticos e uma
  * página offline neutra. As navegações usam rede primeiro.
  */
-const CACHE = 'dac-pwa-v2';
+const CACHE = 'dac-pwa-v3';
 const PRECACHE = [
   '/pwa/offline.html',
   '/pwa/icon-192.png',
