@@ -57,8 +57,8 @@
                     </td>
                     <td class="text-center">
                         <a href="{{ route('displays.calendario', ['id' => $d->id]) }}"
-                           class="btn btn-primary btn-xs" title="Calendário">
-                            <i class="fas fa-calendar"></i> Calendário
+                           class="btn btn-primary btn-xs" title="Programa">
+                            <i class="fas fa-calendar"></i> Programa
                         </a>
                         <a href="{{ route('displays.edit', ['id' => $d->id]) }}"
                            class="btn btn-default btn-xs" title="Editar">
