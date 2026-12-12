@@ -12,7 +12,7 @@ return [
     | any other location as required by the application or its packages.
     |
     */
-    'version' => '1.0.0.24',
+    'version' => '1.0.0.25',
     'name' => env('APP_NAME', 'Designações vida e ministério'),
 
     /*

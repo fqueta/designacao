@@ -15,6 +15,8 @@
   var item = document.getElementById('pwa-install-item');
   var button = document.getElementById('pwa-install-btn');
   var deferredPrompt = null;
+  var ua = navigator.userAgent || '';
+  var isIOS = /iphone|ipad|ipod/i.test(ua);
 
   if (!item || !button) {
     return;
@@ -28,10 +30,29 @@
     item.classList.add('d-none');
   }
 
+  function abrirInstrucoes() {
+    var modal = document.getElementById('pwa-install-modal');
+
+    if (modal && window.jQuery) {
+      window.jQuery(modal).modal('show');
+      return;
+    }
+
+    if (isIOS) {
+      alert('No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".');
+      return;
+    }
+
+    alert('Para instalar, abra o menu do navegador e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".');
+  }
+
+  // O botão fica sempre visível (exceto quando o app já está aberto instalado).
   if (standalone) {
     esconderBotao();
     return;
   }
+
+  mostrarBotao();
 
   window.addEventListener('beforeinstallprompt', function (event) {
     // Impede o mini-infobar automático e deixa o botão do sistema no menu.
@@ -50,26 +71,17 @@
 
     if (deferredPrompt) {
       deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(function () {
+      deferredPrompt.userChoice.then(function (choice) {
+        if (choice && choice.outcome === 'accepted') {
+          esconderBotao();
+        }
         deferredPrompt = null;
-        esconderBotao();
       }).catch(function () {
         deferredPrompt = null;
       });
       return;
     }
 
-    var ua = navigator.userAgent || '';
-    if (/iphone|ipad|ipod/i.test(ua)) {
-      alert('No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".');
-      return;
-    }
-
-    alert('Para instalar, abra o menu do navegador e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".');
+    abrirInstrucoes();
   });
-
-  // iPhone/iPad não disparam beforeinstallprompt. Mostra o botão com instruções.
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent || '')) {
-    mostrarBotao();
-  }
 })();
