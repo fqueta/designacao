@@ -131,6 +131,76 @@
     </div>
 </div>
 
+{{-- Escalas já definidas no calendário (não são disponibilidade) --}}
+@if ($display)
+<div class="card card-outline card-info">
+    <div class="card-header">
+        <h3 class="card-title">
+            <i class="fas fa-users"></i>
+            Designados no calendário — {{ $display->nome }}
+            ({{ date('m/Y', strtotime($mes . '-01')) }})
+        </h3>
+        <div class="card-tools d-flex align-items-center">
+            <span class="badge badge-info p-2 mr-2">
+                {{ $totalDesignados }} pessoa(s) · {{ count($designacoesCalendario) }} designação(ões)
+            </span>
+            <a href="{{ route('displays.calendario', ['id' => $display->id, 'mes' => $mes]) }}"
+               class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-calendar"></i> Abrir calendário
+            </a>
+        </div>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-2">
+            <i class="fas fa-info-circle"></i>
+            Estas são as duplas/pessoas <strong>já escaladas no calendário</strong>. Elas não significam
+            que marcaram disponibilidade; a contagem de disponibilidade está no quadro acima.
+        </p>
+
+        @if (count($designacoesCalendario))
+        <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
+            <table class="table table-sm table-bordered table-striped mb-0">
+                <thead class="thead-light" style="position: sticky; top: 0; z-index: 2;">
+                    <tr>
+                        <th style="width: 110px">Data</th>
+                        <th style="width: 150px">Dia</th>
+                        <th style="width: 150px">Turno</th>
+                        <th>Designados</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($designacoesCalendario as $d)
+                    <tr>
+                        <td class="text-nowrap font-weight-bold">
+                            {{ date('d/m/Y', strtotime($d['data'])) }}
+                        </td>
+                        <td class="text-nowrap">{{ $d['semana'] }}</td>
+                        <td class="text-nowrap">{{ $d['turno'] }}</td>
+                        <td>
+                            @forelse ($d['nomes'] as $nome)
+                                <span class="badge badge-light border mr-1 mb-1">{{ $nome }}</span>
+                            @empty
+                                <span class="text-muted">—</span>
+                            @endforelse
+                            @if (!empty($d['obs']))
+                                <div class="small text-muted mt-1">{{ $d['obs'] }}</div>
+                            @endif
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @else
+        <p class="text-muted mb-0">
+            Nenhuma pessoa designada neste calendário para
+            {{ date('m/Y', strtotime($mes . '-01')) }}.
+        </p>
+        @endif
+    </div>
+</div>
+@endif
+
 {{-- Disponibilidade recorrente do display selecionado --}}
 @if ($display)
 <div class="card card-warning">

@@ -47,6 +47,8 @@ class DisponibilidadeController extends Controller
 
         $display = null;
         $cobertura = [];
+        $designacoesCalendario = [];
+        $totalDesignados = 0;
         $mes = $request->input('mes', date('Y-m'));
         if (!preg_match('/^\d{4}-\d{2}$/', $mes)) {
             $mes = date('Y-m');
@@ -106,6 +108,43 @@ class DisponibilidadeController extends Controller
                     'por_mes' => $r->por_mes,
                 ];
             }
+
+            // Escalas já definidas no calendário (seção separada da disponibilidade)
+            $ordemTurnos = array_flip($display->labelsTurnos());
+            $designacoesMes = DisplayDesignacao::where('id_display', $display->id)
+                ->whereBetween('data', [$inicio, $fim])
+                ->get()
+                ->sortBy(function ($d) use ($ordemTurnos) {
+                    $ordem = $ordemTurnos[$d->turno] ?? 999;
+                    return $d->data->format('Y-m-d') . '|' . str_pad((string)$ordem, 3, '0', STR_PAD_LEFT);
+                })
+                ->values();
+
+            $idsDesignados = [];
+            foreach ($designacoesMes as $desig) {
+                foreach ($desig->pessoasIds() as $pid) {
+                    $idsDesignados[$pid] = true;
+                }
+            }
+            $nomesDesignados = Publicador::whereIn('id', array_keys($idsDesignados))
+                ->pluck('nome', 'id');
+            $totalDesignados = count($idsDesignados);
+
+            $diasSemana = DisplayRecorrencia::diasSemana();
+            foreach ($designacoesMes as $desig) {
+                $nomesPessoas = [];
+                foreach ($desig->pessoasIds() as $pid) {
+                    $nomesPessoas[] = $nomesDesignados[$pid] ?? ('#' . $pid);
+                }
+                $data = $desig->data->format('Y-m-d');
+                $designacoesCalendario[] = [
+                    'data' => $data,
+                    'semana' => $diasSemana[(int)date('w', strtotime($data))] ?? '',
+                    'turno' => $desig->turno,
+                    'nomes' => $nomesPessoas,
+                    'obs' => $desig->obs,
+                ];
+            }
         } else {
             $dias = [];
             $mesAnt = $mesProx = $mes;
@@ -120,6 +159,8 @@ class DisponibilidadeController extends Controller
             'recorrencias' => $recorrencias,
             'diasSemana' => DisplayRecorrencia::diasSemana(),
             'cobertura' => $cobertura,
+            'designacoesCalendario' => $designacoesCalendario,
+            'totalDesignados' => $totalDesignados,
             'dias' => $dias,
             'mes' => $mes,
             'mesAnt' => $mesAnt,
