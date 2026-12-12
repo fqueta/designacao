@@ -3,10 +3,13 @@
 @inject('layoutHelper', 'JeroenNoten\LaravelAdminLte\Helpers\LayoutHelper')
 @inject('preloaderHelper', 'JeroenNoten\LaravelAdminLte\Helpers\PreloaderHelper')
 
+@section('adminlte_css_pre')
+    @include('pwa.head')
+@stop
+
 @section('adminlte_css')
     @stack('css')
     @yield('css')
-    @include('pwa.head')
 @stop
 
 @section('content_top_nav_right')
