@@ -1,5 +1,5 @@
-<li class="nav-item" id="pwa-install-item">
-    <a href="#" class="nav-link" id="pwa-install-btn" title="Instalar aplicativo" aria-label="Instalar aplicativo">
+<li class="nav-item d-flex align-items-center" id="pwa-install-item">
+    <a href="#" class="btn btn-sm btn-primary my-1 ml-2" id="pwa-install-btn" title="Instalar aplicativo" aria-label="Instalar aplicativo">
         <i class="fas fa-download"></i>
         <span class="d-none d-sm-inline ml-1">Instalar app</span>
     </a>
