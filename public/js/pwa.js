@@ -10,16 +10,34 @@
     });
   }
 
-  var standalone = window.matchMedia('(display-mode: standalone)').matches
-    || window.navigator.standalone === true;
   var item = document.getElementById('pwa-install-item');
   var button = document.getElementById('pwa-install-btn');
   var deferredPrompt = null;
   var ua = navigator.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua);
+  var modes = [
+    '(display-mode: standalone)',
+    '(display-mode: minimal-ui)',
+    '(display-mode: fullscreen)',
+    '(display-mode: window-controls-overlay)'
+  ];
 
   if (!item || !button) {
     return;
+  }
+
+  function estaInstalado() {
+    if (window.navigator.standalone === true) {
+      return true;
+    }
+
+    for (var i = 0; i < modes.length; i++) {
+      if (window.matchMedia(modes[i]).matches) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   function mostrarBotao() {
@@ -28,6 +46,14 @@
 
   function esconderBotao() {
     item.classList.add('d-none');
+  }
+
+  function sincronizarVisibilidade() {
+    if (estaInstalado()) {
+      esconderBotao();
+    } else {
+      mostrarBotao();
+    }
   }
 
   function abrirInstrucoes() {
@@ -46,19 +72,23 @@
     alert('Para instalar, abra o menu do navegador e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".');
   }
 
-  // O botão fica sempre visível (exceto quando o app já está aberto instalado).
-  if (standalone) {
-    esconderBotao();
-    return;
-  }
+  // Fora do modo instalado, o botão fica visível. Dentro do app instalado, some.
+  sincronizarVisibilidade();
 
-  mostrarBotao();
+  for (var i = 0; i < modes.length; i++) {
+    var mq = window.matchMedia(modes[i]);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sincronizarVisibilidade);
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(sincronizarVisibilidade);
+    }
+  }
 
   window.addEventListener('beforeinstallprompt', function (event) {
     // Impede o mini-infobar automático e deixa o botão do sistema no menu.
     event.preventDefault();
     deferredPrompt = event;
-    mostrarBotao();
+    sincronizarVisibilidade();
   });
 
   window.addEventListener('appinstalled', function () {
