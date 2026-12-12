@@ -54,7 +54,7 @@
                 <a href="{{ route('disponibilidade.index', ['display' => $display->id, 'mes' => $mesProx]) }}"
                    class="btn btn-outline-secondary btn-sm">{{ $mesProx }} <i class="fas fa-chevron-right"></i></a>
             </div>
-            <span class="badge badge-success p-2">
+            <span class="badge {{ $totalMarcaram > 0 ? 'badge-success' : 'badge-secondary' }} p-2">
                 {{ $totalMarcaram }} publicador(es) marcaram disponibilidade neste mês
             </span>
             <div class="ml-auto d-flex align-items-center">
