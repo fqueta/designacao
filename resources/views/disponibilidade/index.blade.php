@@ -50,9 +50,9 @@
         <div class="d-flex align-items-center mb-3">
             <div class="btn-group mr-3">
                 <a href="{{ route('disponibilidade.index', ['display' => $display->id, 'mes' => $mesAnt]) }}"
-                   class="btn btn-outline-secondary btn-sm"><i class="fas fa-chevron-left"></i> {{ $mesAnt }}</a>
+                   class="btn btn-outline-secondary btn-sm"><i class="fas fa-chevron-left"></i> {{ date('m/Y', strtotime($mesAnt . '-01')) }}</a>
                 <a href="{{ route('disponibilidade.index', ['display' => $display->id, 'mes' => $mesProx]) }}"
-                   class="btn btn-outline-secondary btn-sm">{{ $mesProx }} <i class="fas fa-chevron-right"></i></a>
+                   class="btn btn-outline-secondary btn-sm">{{ date('m/Y', strtotime($mesProx . '-01')) }} <i class="fas fa-chevron-right"></i></a>
             </div>
             <span class="badge {{ $totalMarcaram > 0 ? 'badge-success' : 'badge-secondary' }} p-2">
                 {{ $totalMarcaram }} publicador(es) marcaram disponibilidade neste mês
