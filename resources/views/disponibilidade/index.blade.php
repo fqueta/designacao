@@ -74,7 +74,7 @@
                 </form>
                 <a href="{{ route('displays.calendario', ['id' => $display->id, 'mes' => $mes]) }}"
                    class="btn btn-primary btn-sm">
-                    <i class="fas fa-calendar"></i> Abrir calendário
+                    <i class="fas fa-calendar"></i> Abrir Programa
                 </a>
             </div>
         </div>
@@ -146,7 +146,7 @@
             </span>
             <a href="{{ route('displays.calendario', ['id' => $display->id, 'mes' => $mes]) }}"
                class="btn btn-outline-primary btn-sm">
-                <i class="fas fa-calendar"></i> Abrir calendário
+                <i class="fas fa-calendar"></i> Abrir Programa
             </a>
         </div>
     </div>
