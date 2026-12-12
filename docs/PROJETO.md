@@ -84,6 +84,7 @@ programa/createedit.blade.php (botão 1)
 - **Disponibilidade x calendário (12/12/2026):** a tela de disponibilidade conta somente as marcações feitas pelos links pessoais; as designações do calendário não entram automaticamente. Adicionado atalho **Disponibilidade** no cabeçalho do calendário, levando o display e o mês selecionados, e uma observação explicativa na tela. Versão `1.0.0.32`.
 - **Designados no calendário (12/12/2026):** a tela de Disponibilidade ganhou uma seção separada com as escalas já definidas no calendário (data, dia, turno e pessoas), mantendo a cobertura de disponibilidade isolada. Versão `1.0.0.33`.
 - **Rótulo do botão (12/12/2026):** o botão que abre a programação do display na tela de Disponibilidade passou de "Abrir calendário" para **Abrir Programa**. Versão `1.0.0.34`.
+- **Navegação entre programas (12/12/2026):** o calendário ganhou o menu **Outros programas**, que permite pular para o calendário de outro display mantendo o mês aberto. Versão `1.0.0.35`.
 - **Troca rápida:** botão ⇄ em cada participante (`select_participantes.blade.php` + `trocar_designado()` em `lib.js`, reescrito — o original nunca funcionou): 1º clique arma, 2º valida via `POST /ajax/validar-troca` (checagem cruzada do `aceita`, 2 reads) e troca os dois campos + rótulos, disparando o save padrão.
 - **Resolver** (`app/Services/LinkSemanaResolver.php::resolve($data Y-m-d): ?string`):
   1. Banco primeiro — só link contendo `/wol/d/` vale como cache (manual tem prioridade; links `/meetings/` legados são ignorados e regravados).

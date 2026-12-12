@@ -13,6 +13,25 @@
         <a href="{{ route('disponibilidade.index', ['display' => $display->id, 'mes' => $mes]) }}" class="btn btn-outline-primary btn-sm">
             <i class="fas fa-calendar-check"></i> Disponibilidade
         </a>
+        @if ($programas->count() > 1)
+        <div class="btn-group">
+            <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-toggle="dropdown"
+                    title="Pular para outro programa">
+                <i class="fas fa-exchange-alt"></i> Outros programas
+            </button>
+            <div class="dropdown-menu dropdown-menu-right">
+                @foreach ($programas as $programa)
+                <a href="{{ route('displays.calendario', ['id' => $programa->id, 'mes' => $mes]) }}"
+                   class="dropdown-item {{ $programa->id == $display->id ? 'active' : '' }}">
+                    {{ $programa->nome }}
+                    @if ($programa->id == $display->id)
+                        <span class="badge badge-light ml-1">atual</span>
+                    @endif
+                </a>
+                @endforeach
+            </div>
+        </div>
+        @endif
         <a href="{{ route('displays.edit', ['id' => $display->id]) }}" class="btn btn-default btn-sm">
             <i class="fas fa-pen"></i> Editar
         </a>

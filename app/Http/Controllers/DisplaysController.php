@@ -383,8 +383,11 @@ class DisplaysController extends Controller
         $mesAnt = date('Y-m', strtotime($inicio . ' -1 month'));
         $mesProx = date('Y-m', strtotime($inicio . ' +1 month'));
 
+        $programas = Display::where('ativo', 's')->orderBy('nome')->get();
+
         return view('displays.calendario', [
             'display' => $display,
+            'programas' => $programas,
             'turnos' => $display->turnos(),
             'calendario' => $calendario,
             'cells' => $cells,
