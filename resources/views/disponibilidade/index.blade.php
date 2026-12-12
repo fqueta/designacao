@@ -27,7 +27,10 @@
 {{-- Cobertura: quem já marcou por display/mês --}}
 <div class="card card-primary">
     <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-chart-bar"></i> Cobertura das disponibilidades</h3>
+        <h3 class="card-title">
+            <i class="fas fa-chart-bar"></i> Cobertura das disponibilidades
+            @if ($display) — {{ $display->nome }} @endif
+        </h3>
         <div class="card-tools">
             @if ($displays->count())
             <form method="GET" action="{{ route('disponibilidade.index') }}" class="form-inline">
@@ -81,6 +84,13 @@
             <strong>Gerar do mês anterior:</strong> abra o mês que deseja preencher e o botão copia as duplas
             escaladas na última planilha para o mesmo dia da semana e turno. O que já existe não é duplicado.
         </p>
+
+        <div class="alert alert-light border small py-2 mb-2">
+            <i class="fas fa-info-circle text-primary"></i>
+            A contagem abaixo mostra apenas as <strong>marcações de disponibilidade</strong> feitas pelos
+            publicadores através dos links pessoais. As pessoas que já estão <strong>designadas no calendário</strong>
+            não entram automaticamente nesta contagem.
+        </div>
 
         <div class="table-responsive">
             <table class="table table-sm table-bordered text-center mb-0" style="min-width: 520px">

@@ -10,6 +10,9 @@
         <a href="{{ route('displays.index') }}" class="btn btn-default btn-sm">
             <i class="fas fa-arrow-left"></i> Displays
         </a>
+        <a href="{{ route('disponibilidade.index', ['display' => $display->id, 'mes' => $mes]) }}" class="btn btn-outline-primary btn-sm">
+            <i class="fas fa-calendar-check"></i> Disponibilidade
+        </a>
         <a href="{{ route('displays.edit', ['id' => $display->id]) }}" class="btn btn-default btn-sm">
             <i class="fas fa-pen"></i> Editar
         </a>
