@@ -2343,7 +2343,7 @@ function selec_desig(obj){
 }
 function select_parcipante(obj){
     const json_arr = obj.getAttribute('data-arr');
-    var campo = obj.getAttribute('data-campo'),id_m=campo.replaceAll('[','_'),campoi,data_extensso=obj.getAttribute('data-extensso'),tipo=obj.getAttribute('data-tipo'),post_type=obj.getAttribute('data-post_type');
+    var campo = obj.getAttribute('data-campo'),id_m=campo.replaceAll('[','_'),campoi,data_extensso=obj.getAttribute('data-extensso'),tipo=obj.getAttribute('data-tipo'),post_type=obj.getAttribute('data-post_type'),id_atual=obj.getAttribute('data-id')||'';
     id_m = id_m.replaceAll(']','');
     campoi = campo;
     // console.log(obj);
@@ -2383,7 +2383,8 @@ function select_parcipante(obj){
             tipo: tipo,
             post_type: post_type,
             data: data_semana,
-            id_designado_ref: id_designado_ref
+            id_designado_ref: id_designado_ref,
+            id_atual: id_atual
         }
     },function(res){
         $('#preload').fadeOut("fast");

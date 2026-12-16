@@ -40,7 +40,7 @@
     </div>
 </div>
 <input type="hidden" name="{{$name}}" value="{{$value}}" /><br>
-<a href="javascript:void(0)" data-toggle="modal" data-target="#{{$id_m}}" data-tipo="{{$tipo}}" data-post_type="{{$post_type}}" onclick="select_parcipante(this);" data-extensso="{{@$data_extensso}}" class="underline" data-campo="{{$name}}"> {!!$nome_select!!} </a>&nbsp;
+<a href="javascript:void(0)" data-toggle="modal" data-target="#{{$id_m}}" data-tipo="{{$tipo}}" data-post_type="{{$post_type}}" onclick="select_parcipante(this);" data-extensso="{{@$data_extensso}}" data-id="{{$id_parte}}" class="underline" data-campo="{{$name}}"> {!!$nome_select!!} </a>&nbsp;
 {!!$btn_troca!!}
 {!!$btn_edit_paticipante!!}
 {!!$btn_remove!!}

@@ -149,6 +149,7 @@ class designaController extends Controller
         // registro em edição (ou um futuro) vira "última desta" e o intervalo
         // fica auto-referente (ex.: "em intervalo até data+4 meses").
         $data_ref = isset($config['data_ref']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$config['data_ref']) ? (string)$config['data_ref'] : null;
+        $exclude_id = !empty($config['exclude_id']) ? (int)$config['exclude_id'] : null;
         // Conta a mesma parte em qualquer papel (titular OU ajudante).
         $ambos = !empty($config['ambos_papeis']);
         // Ajudante é um papel global (tag 28): a designação real fica em
@@ -192,7 +193,18 @@ class designaController extends Controller
                 $query->where('designations.id_designacao',$operador,$id_designacao);
             }
             if($data_ref){
-                $query->where('designations.data','<',$data_ref);
+                // "Última de outra" no modal inclui outras partes da mesma
+                // reunião. Excluímos o próprio registro por id para não
+                // contar a designação em edição. No automático, sem
+                // exclude_id, mantém o comportamento estrito anterior.
+                if($operador == '!=' && $exclude_id){
+                    $query->where('designations.data','<=',$data_ref);
+                }else{
+                    $query->where('designations.data','<',$data_ref);
+                }
+            }
+            if($exclude_id){
+                $query->where('designations.id','!=',$exclude_id);
             }
             if($ultima){
                 // nesse momento conferimos se os dados da ultima parte estão
@@ -224,7 +236,7 @@ class designaController extends Controller
      * @param integer $id_designado,string $tipo = tipos de campo de consulta do participante, string $sessao
      * @return array $ret
      */
-    public function list_participants($id_designacao, $tipo,$post_type, $sessao=false, $data_ref=null, $resumido=false, $genero_ref=null) {
+    public function list_participants($id_designacao, $tipo,$post_type, $sessao=false, $data_ref=null, $resumido=false, $genero_ref=null, $id_atual=null) {
         //Designação desativada (Liberar=Não) não oferece participantes
         if(!self::tagAtiva($id_designacao)){
             return ['exec'=>false,'desativada'=>true,'dp'=>[],'data'=>[]];
@@ -240,7 +252,7 @@ class designaController extends Controller
         static $cache_lista = [];
         $tip_pre = isset($dp[0]['config']['t_p']) ? $dp[0]['config']['t_p'] : false;
         $id_efetivo = ($tipo == 'id_ajudante' && $tip_pre != 'especial' && $tip_pre != 'instrucao' && $tip_pre != 'mecanica') ? 28 : $id_designacao;
-        $cache_key = $id_efetivo . '|' . $tipo . '|' . $post_type . '|' . $data_ref . '|' . ($resumido ? 'R' : 'C') . '|' . ($genero_ref ?: '-');
+        $cache_key = $id_efetivo . '|' . $tipo . '|' . $post_type . '|' . $data_ref . '|' . ($resumido ? 'R' : 'C') . '|' . ($genero_ref ?: '-') . '|' . ($id_atual ?: '-');
         if(isset($cache_lista[$cache_key])){
             return $cache_lista[$cache_key];
         }
@@ -318,6 +330,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                         ]);
                         $ultima_outra = $this->arr_historico([
@@ -328,6 +341,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
@@ -375,6 +389,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                         ]);
                         $ultima_outra = $this->arr_historico([
@@ -385,6 +400,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
@@ -429,6 +445,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'='
                         ]);
@@ -440,6 +457,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
@@ -510,6 +528,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'=',
                             'ajudante_partes'=>($tipo == 'id_ajudante')
@@ -522,6 +541,7 @@ class designaController extends Controller
                             'ultima'=>true,
                             'sem_confere'=>$resumido,
                             'data_ref'=>$data_ref,
+                            'exclude_id'=>$id_atual,
                             'ambos_papeis'=>true,
                             'operador'=>'!=',
                             'limit'=>$resumido?1:4,
@@ -873,6 +893,9 @@ class designaController extends Controller
         $post_type = isset($dr['post_type']) ? $dr['post_type'] : request()->segment(1);
         $sessao = isset($dr['sessao']) ? $dr['sessao'] : false;
         $data_ref = isset($dr['data']) && is_string($dr['data']) ? trim($dr['data']) : null;
+        // Id do registro que está sendo editado: permite incluir outras
+        // partes da mesma data sem contar o próprio registro como histórico.
+        $id_atual = isset($dr['id_atual']) && (int)$dr['id_atual'] > 0 ? (int)$dr['id_atual'] : null;
         // No modal do ajudante recebe o Nome já escolhido para respeitar
         // a regra Nome/Ajudante do mesmo sexo.
         $genero_ref = null;
@@ -881,7 +904,7 @@ class designaController extends Controller
         }
         //Verificar se na requesição tem um id da parte
         if($id_designacao){
-            $ret = $this->list_participants($id_designacao,$tipo,$post_type,$sessao,$data_ref,false,$genero_ref);
+            $ret = $this->list_participants($id_designacao,$tipo,$post_type,$sessao,$data_ref,false,$genero_ref,$id_atual);
         }
         //trazer arry das partes
         return response()->json($ret);
