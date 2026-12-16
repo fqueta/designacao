@@ -2536,6 +2536,9 @@ function nomeParticipante(el){
         var vz = (typeof el.vezes_6m !== 'undefined') ? ' (' + el.vezes_6m + 'x em 6m)' : '';
         nome += ' <span class="badge badge-danger" title="Fez esta parte recentemente' + ha + vz + ' (escolha manual liberada)">repetiu' + ha + '</span>';
     }
+    if(el.proxima_desta){
+        nome += ' <span class="badge badge-warning" title="Já designado nesta parte em ' + el.proxima_desta + ' (escolha manual liberada)">próxima: ' + el.proxima_desta + '</span>';
+    }
     if(el.ja_nesta_data){
         var jd = 'Nº ' + (el.ja_nesta_data.numero || '?') + (el.ja_nesta_data.parte ? ' | ' + el.ja_nesta_data.parte : '');
         nome += ' <span class="badge badge-info" title="Já tem parte nesta reunião: ' + jd + ' (escolha manual liberada)">já nesta reunião</span>';
@@ -2552,6 +2555,9 @@ function avisosParticipante(el){
     }
     if(el.ja_nesta_data){
         av.push('Já tem a parte Nº ' + (el.ja_nesta_data.numero || '?') + ' nesta reunião');
+    }
+    if(el.proxima_desta){
+        av.push('Já designado nesta parte em ' + el.proxima_desta);
     }
     if(!av.length){
         return '';

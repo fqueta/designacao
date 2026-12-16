@@ -257,6 +257,44 @@ class designaController extends Controller
             // Mapas bulk (1 query cada): contagem p/ variedade + ocupação da data
             $mapVezes = $this->contaVezesParte($id_efetivo, $tipo, $post_type, $data_ref);
             $mapData = ($data_ref && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$data_ref)) ? $this->mapOcupacaoData($data_ref, $post_type) : [];
+
+            // Intervalo simétrico: uma designação FUTURA na mesma parte também
+            // conta. O mapa é calculado uma vez e aplicado a TODOS os tipos de
+            // parte (normal, instrução, especial, mecânica). Antes só o ramo
+            // genérico fazia a checagem; Tesouros (instrução) ficava sem aviso.
+            $mapProx = [];
+            if($data_ref && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$data_ref)){
+                $limiteProx = date('Y-m-d', strtotime($data_ref . ' +4 months'));
+                $qProx = DB::table('designations')
+                    ->where('post_type', '=', $post_type)
+                    ->where('excluido', '=', 'n')
+                    ->where('data', '>', $data_ref)
+                    ->where('data', '<=', $limiteProx);
+                if($tipo == 'id_ajudante'){
+                    $qProx->where(function($q){
+                        $q->where('id_ajudante', '>', 0)
+                          ->orWhere('id_designacao', '=', 28);
+                    });
+                }else{
+                    $qProx->where('id_designacao', '=', (int)$id_efetivo);
+                }
+                $rowsProx = $qProx->get(['id_designacao','id_designado','id_ajudante','data']);
+                foreach($rowsProx as $rp){
+                    $idsProx = [];
+                    if($tipo == 'id_ajudante'){
+                        if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
+                        if((int)$rp->id_designacao === 28 && (int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
+                    }else{
+                        if((int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
+                        if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
+                    }
+                    foreach($idsProx as $pidProx){
+                        if(!isset($mapProx[$pidProx]) || $rp->data < $mapProx[$pidProx]){
+                            $mapProx[$pidProx] = $rp->data;
+                        }
+                    }
+                }
+            }
             if($tip_parte=='especial'){
                 //Somento varao ancião
                 $d = Publicador::where('fun','=','anc')
@@ -462,42 +500,6 @@ class designaController extends Controller
                 if($d->count() > 0){
                     $ret['exec'] = true;
                     $d = $d->toArray();
-                    // Intervalo é simétrico: uma designação FUTURA já existente
-                    // também bloqueia. Sem isso, gerar semanas fora de ordem
-                    // permite duas designações seguidas.
-                    $mapProx = [];
-                    if($data_ref && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$data_ref)){
-                        $limiteProx = date('Y-m-d', strtotime($data_ref . ' +4 months'));
-                        $qProx = \Illuminate\Support\Facades\DB::table('designations')
-                            ->where('post_type', '=', $post_type)
-                            ->where('excluido', '=', 'n')
-                            ->where('data', '>', $data_ref)
-                            ->where('data', '<=', $limiteProx);
-                        if($tipo == 'id_ajudante'){
-                            $qProx->where(function($q){
-                                $q->where('id_ajudante', '>', 0)
-                                  ->orWhere('id_designacao', '=', 28);
-                            });
-                        }else{
-                            $qProx->where('id_designacao', '=', (int)$id_designacao);
-                        }
-                        $rowsProx = $qProx->get(['id_designacao','id_designado','id_ajudante','data']);
-                        foreach($rowsProx as $rp){
-                            $idsProx = [];
-                            if($tipo == 'id_ajudante'){
-                                if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
-                                if((int)$rp->id_designacao === 28 && (int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
-                            }else{
-                                if((int)$rp->id_designado > 0){ $idsProx[] = (int)$rp->id_designado; }
-                                if((int)$rp->id_ajudante > 0){ $idsProx[] = (int)$rp->id_ajudante; }
-                            }
-                            foreach($idsProx as $pidProx){
-                                if(!isset($mapProx[$pidProx]) || $rp->data < $mapProx[$pidProx]){
-                                    $mapProx[$pidProx] = $rp->data;
-                                }
-                            }
-                        }
-                    }
                     // dump($tipo);
                     foreach ($d as $kd => $vd) {
                         $ultima_desta = $this->arr_historico([
@@ -533,21 +535,6 @@ class designaController extends Controller
                         $infoInt = $this->verificaIntervalo(isset($vd['config']) ? $vd['config'] : [], isset($ultima_desta['d'][0]) ? $ultima_desta['d'][0] : null, $data_ref, $id_designacao);
                         $d[$kd]['em_intervalo'] = $infoInt['em_intervalo'];
                         $d[$kd]['intervalo_ate'] = $infoInt['intervalo_ate'];
-                        // Designação futura já existente dentro do intervalo.
-                        if(isset($mapProx[$vd['id']])){
-                            $mesesFut = isset($vd['config']['designacao']['intervalo_' . $id_designacao])
-                                ? (int)$vd['config']['designacao']['intervalo_' . $id_designacao] : 0;
-                            if($mesesFut > 0){
-                                $limiteFut = date('Y-m-d', strtotime($data_ref . ' +' . $mesesFut . ' months'));
-                                if($mapProx[$vd['id']] < $limiteFut){
-                                    $d[$kd]['em_intervalo'] = true;
-                                    if(empty($d[$kd]['intervalo_ate'])){
-                                        $ateFut = date('Y-m-d', strtotime($mapProx[$vd['id']] . ' +' . $mesesFut . ' months'));
-                                        $d[$kd]['intervalo_ate'] = Qlib::dataExibe($ateFut);
-                                    }
-                                }
-                            }
-                        }
                         // Alternância: repetição recente da mesma parte
                         $repInfo = $this->verificaRepeticao(isset($ultima_desta['d'][0]) ? $ultima_desta['d'][0] : null, $data_ref);
                         $d[$kd]['repetiu_recente'] = $repInfo['repetiu_recente'];
@@ -557,6 +544,28 @@ class designaController extends Controller
                         $d[$kd]['ja_nesta_data'] = isset($mapData[$vd['id']]) ? $mapData[$vd['id']] : false;
                     }
 
+                }
+            }
+            // Próxima designação futura nesta parte (mostrada no modal) e
+            // intervalo simétrico. Aplicado a todas as partes, inclusive
+            // Tesouros/instrução, que antes não recebia esse aviso.
+            foreach ($d as $kd => $vd) {
+                if(!isset($mapProx[$vd['id']])){
+                    continue;
+                }
+                $proxData = $mapProx[$vd['id']];
+                $d[$kd]['proxima_desta'] = Qlib::dataExibe($proxData);
+                $mesesFut = isset($vd['config']['designacao']['intervalo_' . $id_efetivo])
+                    ? (int)$vd['config']['designacao']['intervalo_' . $id_efetivo] : 0;
+                if($mesesFut > 0){
+                    $limiteFut = date('Y-m-d', strtotime($data_ref . ' +' . $mesesFut . ' months'));
+                    if($proxData < $limiteFut){
+                        $d[$kd]['em_intervalo'] = true;
+                        if(empty($d[$kd]['intervalo_ate'])){
+                            $ateFut = date('Y-m-d', strtotime($proxData . ' +' . $mesesFut . ' months'));
+                            $d[$kd]['intervalo_ate'] = Qlib::dataExibe($ateFut);
+                        }
+                    }
                 }
             }
             // Nome e Ajudante devem ser do mesmo sexo. No modal do ajudante
