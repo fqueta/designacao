@@ -214,7 +214,10 @@ class designaController extends Controller
                 if(empty($config['sem_confere'])){
                     $conference = $this->confere_ultima_parte($config);
                 }
-                $query->orderBy('designations.data','desc')->limit($limit);
+                $query->orderBy('designations.data','desc');
+                if((int)$limit > 0){
+                    $query->limit($limit);
+                }
             }else{
                 $query->orderBy('designations.data','desc');
             }
@@ -586,6 +589,37 @@ class designaController extends Controller
                             $d[$kd]['intervalo_ate'] = Qlib::dataExibe($ateFut);
                         }
                     }
+                }
+            }
+            // Lista geral para exibição no modal: todas as designações de
+            // outras partes, sem filtro pela semana em que o modal foi aberto.
+            // Mantemos os campos usados na ordenação/automático com data_ref;
+            // estes campos são somente para a coluna "Ultima de outra".
+            if(!$resumido){
+                foreach($d as $kd => $vd){
+                    $geral = $this->arr_historico([
+                        'post_type'=>$post_type,
+                        'id_designacao'=>$id_designacao,
+                        'id_designado'=>$vd['id'],
+                        'type'=>$tipo,
+                        'ultima'=>true,
+                        'sem_confere'=>true,
+                        'exclude_id'=>$id_atual,
+                        'ambos_papeis'=>true,
+                        'operador'=>'!=',
+                        'limit'=>0,
+                    ]);
+                    $itens = [];
+                    foreach(($geral['d'] ?? []) as $item){
+                        $itens[] = [
+                            'id' => $item['id'] ?? null,
+                            'data' => $item['data'] ?? null,
+                            'data_ex' => $item['data_ex'] ?? '',
+                            'nome' => $item['nome'] ?? '',
+                        ];
+                    }
+                    $d[$kd]['ultima_outra_geral'] = $itens[0] ?? [];
+                    $d[$kd]['ultimas_geral'] = $itens;
                 }
             }
             // Nome e Ajudante devem ser do mesmo sexo. No modal do ajudante

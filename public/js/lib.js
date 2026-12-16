@@ -2395,7 +2395,7 @@ function select_parcipante(obj){
                         '<td>{ultima_desta}</td>'+
                         '<td>{ultima_outra}</td>'+
                     '</tr>';
-        var tm3 = '<ul class="w-100" ul-id="{reg_id}" style="display:none">{li}</ul>';
+        var tm3 = '<ul class="w-100" ul-id="{reg_id}" style="display:none; max-height: 260px; overflow-y: auto;">{li}</ul>';
         var tm4 = '<li>{nome}</li>';
         try {
             // console.log(res.dp[0].nome);
@@ -2421,28 +2421,31 @@ function select_parcipante(obj){
                 for (let i = 0; i < d.length; i++) {
                     const el = d[i];
                     var r = '<input type="radio" onclick="select_m_paraticipante(this,\''+campoi+'\',\''+id_m+'\');" nome="'+el.nome+'" value="'+el.id+'"'+avisosParticipante(el)+'/>';
-                    var desta = el.ultima_desta.data_ex,outra=el.ultima_outra.data_ex;
-                    var u4 = el.ultimas_quatro,reg_id = el.id;
+                    var ultimaOutra = (el.ultima_outra_geral && el.ultima_outra_geral.data_ex) ? el.ultima_outra_geral : el.ultima_outra;
+                    var desta = el.ultima_desta ? el.ultima_desta.data_ex : '';
+                    var outra = ultimaOutra ? ultimaOutra.data_ex : '';
+                    var historico = (el.ultimas_geral && el.ultimas_geral.length) ? el.ultimas_geral : (el.ultimas_quatro || []);
+                    var reg_id = el.id;
                     if(typeof desta=='undefined'){
                         desta='';
                     }
                     if(typeof outra=='undefined'){
                         outra='';
                     }
-                    if(outra){
-                        outra+=' | '+el.ultima_outra.nome;
+                    if(outra && ultimaOutra){
+                        outra+=' | '+ultimaOutra.nome;
                     }
-                    if(u4.length>0){
+                    if(historico.length>0){
                         var li = '';
-                        for (let ili = 0; ili < u4.length; ili++) {
-                            const eli = u4[ili];
+                        for (let ili = 0; ili < historico.length; ili++) {
+                            const eli = historico[ili];
                             var nli = eli.data_ex+' | '+eli.nome;
                             li += tm4.replaceAll('{nome}', nli);
                             // console.log(eli);
                         }
                         var noli = tm3.replaceAll('{li}',li);
                         noli = noli.replaceAll('{reg_id}',reg_id);
-                        outra = '<a class="underline" title="ver ultimas 4" href="#" d-ult-ck td-id="{reg_id}">'+outra+'</a>';
+                        outra = '<a class="underline" title="ver todas as designações ('+historico.length+')" href="#" d-ult-ck td-id="{reg_id}">'+outra+'</a>';
                         outra += noli;
                     }
                     tr += tm2.replaceAll('{nome}', nomeParticipante(el));

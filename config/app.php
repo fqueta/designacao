@@ -12,7 +12,7 @@ return [
     | any other location as required by the application or its packages.
     |
     */
-    'version' => '1.0.0.38',
+    'version' => '1.0.0.39',
     'name' => env('APP_NAME', 'DAC - Designações e Arranjos da Congregação'),
 
     /*
