@@ -2445,7 +2445,7 @@ function select_parcipante(obj){
                         }
                         var noli = tm3.replaceAll('{li}',li);
                         noli = noli.replaceAll('{reg_id}',reg_id);
-                        outra = '<a class="underline" title="ver todas as designações ('+historico.length+')" href="#" d-ult-ck td-id="{reg_id}">'+outra+'</a>';
+                        outra = '<a class="underline" title="ver as últimas '+historico.length+' designações de outras partes" href="#" d-ult-ck td-id="{reg_id}">'+outra+'</a>';
                         outra += noli;
                     }
                     tr += tm2.replaceAll('{nome}', nomeParticipante(el));

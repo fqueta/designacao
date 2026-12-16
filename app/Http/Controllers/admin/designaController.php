@@ -607,7 +607,7 @@ class designaController extends Controller
                         'exclude_id'=>$id_atual,
                         'ambos_papeis'=>true,
                         'operador'=>'!=',
-                        'limit'=>0,
+                        'limit'=>10,
                     ]);
                     $itens = [];
                     foreach(($geral['d'] ?? []) as $item){
